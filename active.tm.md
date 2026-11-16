@@ -39,7 +39,7 @@
     > - Dispatch and help: `src/tm` command table and top-level help, `USAGE` and option parsing in `tmmutate.run` (`--as` is a value option, `--force` applies only to `claim`), `doc/tm.1.scd` entries for both commands and regenerated `doc/tm.1`, README command table, CHANGELOG.
     > **Files:** `src/tmmutate.lua`, `src/tmid.lua` or `src/tmscan.lua`, `src/tm`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmmutate_test.lua`, written first and seen failing: claim on a task with no payload, with a field run, and with freeform content only (file validates after each); claimant from `--as`, from `TM_CLAIMANT`, from the branch (suite starts with `require("testgit").isolate()`), and none outside git; second claim refused and file byte-identical; `--force`; release restores the file byte-for-byte to its state before the claim in all three payload shapes; release of an unclaimed task; a `Claimed` line inside a payload fence is not a claim; six concurrent `tm claim` runs on one task give exactly one success.
-    > **Completed:** 2026-11-16 git:290adb8
+    > **Completed:** 2026-11-16 git:5140ac7
 
 - [x] +claim @lua tm next passes over claimed tasks; tm next --claim selects and claims in one locked step id:hs2tw
     > **Depends:** id:vb6g7
@@ -53,7 +53,7 @@
     > - `USAGE.next`, `doc/tm.1.scd` and regenerated `doc/tm.1`, README session-start step, CHANGELOG (under Changed: `tm next` no longer returns a claimed task).
     > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: `tm next` skips a claimed first task and a claimed `(A)` task; a task depending on a claimed, pending task is not ready; `tm next --claim` twice in sequence returns two different tasks; N concurrent `tm next --claim` runs over N ready tasks print N distinct handles, every task carries exactly one `Claimed` field, and the file validates; with one ready task and several concurrent runs exactly one prints a task; the standard-error note when everything left is claimed; `tm next` after `tm release` returns the task again.
-    > **Completed:** 2026-11-16 git:59a197a
+    > **Completed:** 2026-11-16 git:5140ac7
 
 - [x] +claim @lua tm done clears the claim; tm list shows it id:7k6tn
     > **Depends:** id:vb6g7
@@ -66,7 +66,7 @@
     > - `doc/tm.1.scd` (done, list) and regenerated `doc/tm.1`, README, CHANGELOG.
     > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: done on a claimed task leaves `Completed` and no `Claimed`, and the file validates, for a claim that is the only payload line, one in a field run, and one followed by freeform content; list output with and without claims; `--claimed`, `--unclaimed` and their combination with a tag; move keeps the claim.
-    > **Completed:** 2026-11-16 git:1aef4fa
+    > **Completed:** 2026-11-16 git:5140ac7
 
 - [x] +claim +validator @lua tm validate warns on a malformed `Claimed` value id:gs33j
     > **Depends:** id:t1ewr
@@ -79,7 +79,7 @@
     > - The warning list in `doc/tm.1.scd` and the header comment of `src/tmval.lua`, regenerated `doc/tm.1`, CHANGELOG.
     > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmval_test.lua`, written first: a date alone and a date with a claimant are clean; a missing date, an impossible date and a claimant with no date each warn with exit status 0; two `Claimed` fields warn; the same lines on a completed task and inside a payload fence do not.
-    > **Completed:** 2026-11-16 git:5288ebb
+    > **Completed:** 2026-11-16 git:5140ac7
 
 - [x] +claim +test @lua Parallel sessions in linked worktrees each claim a different task; document the workflow id:gj3qb
     > **Depends:** id:hs2tw id:7k6tn
@@ -92,4 +92,4 @@
     > - `tm` top-level help text for `next` mentions `--claim`.
     > **Files:** `tests/tmconfig_test.lua`, `README.md`, `AGENTS.md`, `src/tm`.
     > **Verify:** `make test` passes, also in an extracted source tarball without git on PATH (the new cases skip). The new cases fail when `--claim` is changed to select outside the lock.
-    > **Completed:** 2026-11-16 git:c80e159
+    > **Completed:** 2026-11-16 git:5140ac7
