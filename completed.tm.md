@@ -2,6 +2,10 @@
 
 ## 2026-11
 
+- [x] +parallel +taskmark tm from an in-tree linked worktree stops at that worktree's checked-out `.taskmarkrc` and resolves a relative `tasks_dir` against the worktree, where an orphan task directory does not exist (`no such file: X/active.tm.md`; tm 0.5.0, id:par03). Fix in taskmark: resolve it against the enclosing main checkout, as the search without a `.taskmarkrc` already does. Then drop the tracked-`.taskmarkrc` refusal from `project.stream_tasks_problem`. id:30zxh
+
+- [x] +parallel +taskmark tm has no command to change a task's payload text, so payload edits are made with a file tool outside `.tm.lock` and can discard another session's change. `taskmark_workflow.md` ("Parallel streams") works around it by taking the lock by hand. Fix in taskmark: a command that replaces or appends a task's payload from stdin under the lock; then replace the workaround in the document. id:c576n
+
 - [x] +test @lua Regression test: tm run from a code worktree nested in its own repository uses the main checkout's tasks id:8g0yt
     > **Context:** agx runs parallel work streams as linked git worktrees inside the main checkout (`build/<name>` on branch `stream/<name>`) and relies on `tm`, run there with no path arguments, reading and writing the main checkout's `.tasks/`. This works in tm 0.5.0 because `tmconfig.is_git_boundary` does not treat a linked worktree whose main checkout is an ancestor as a boundary, but no test pins it: `upward_worktree` in `tests/tmconfig_test.lua` only runs `tm` from inside the mounted tasks worktree. Verified by hand on 2026-11-16 (agx task id:par01).
     > **Requirements:**
