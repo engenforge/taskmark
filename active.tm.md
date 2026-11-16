@@ -55,7 +55,7 @@
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: `tm next` skips a claimed first task and a claimed `(A)` task; a task depending on a claimed, pending task is not ready; `tm next --claim` twice in sequence returns two different tasks; N concurrent `tm next --claim` runs over N ready tasks print N distinct handles, every task carries exactly one `Claimed` field, and the file validates; with one ready task and several concurrent runs exactly one prints a task; the standard-error note when everything left is claimed; `tm next` after `tm release` returns the task again.
     > **Completed:** 2026-11-16 git:59a197a
 
-- [ ] +claim @lua tm done clears the claim; tm list shows it id:7k6tn
+- [x] +claim @lua tm done clears the claim; tm list shows it id:7k6tn
     > **Depends:** id:vb6g7
     > **Context:** A claim means "being worked on", so it must end when the task does, and a person looking at the queue needs to see which tasks are taken and by whom without opening the file.
     > **Requirements:**
@@ -66,6 +66,7 @@
     > - `doc/tm.1.scd` (done, list) and regenerated `doc/tm.1`, README, CHANGELOG.
     > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: done on a claimed task leaves `Completed` and no `Claimed`, and the file validates, for a claim that is the only payload line, one in a field run, and one followed by freeform content; list output with and without claims; `--claimed`, `--unclaimed` and their combination with a tag; move keeps the claim.
+    > **Completed:** 2026-11-16 git:1aef4fa
 
 - [ ] +claim +validator @lua tm validate warns on a malformed `Claimed` value id:gs33j
     > **Depends:** id:t1ewr
