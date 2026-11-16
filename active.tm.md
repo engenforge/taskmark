@@ -25,7 +25,7 @@
     - Enforcing who may release: the claimant text is not an identity (two sessions on `main` share a branch name), so `tm release` is cooperative and `tm claim --force` exists.
     - Defaulting the claimant to the login name: task files are published, and the personal screen flags usernames.
 
-- [ ] +claim @lua tm claim and tm release: stamp and clear a `Claimed` field under the lock id:vb6g7
+- [x] +claim @lua tm claim and tm release: stamp and clear a `Claimed` field under the lock id:vb6g7
     > **Depends:** id:t1ewr
     > **Context:** The claim of §5.1.1 needs a command that writes it under `.tm.lock`; a hand edit can discard another session's change, as id:c576n found for payloads.
     > **Requirements:**
@@ -39,6 +39,7 @@
     > - Dispatch and help: `src/tm` command table and top-level help, `USAGE` and option parsing in `tmmutate.run` (`--as` is a value option, `--force` applies only to `claim`), `doc/tm.1.scd` entries for both commands and regenerated `doc/tm.1`, README command table, CHANGELOG.
     > **Files:** `src/tmmutate.lua`, `src/tmid.lua` or `src/tmscan.lua`, `src/tm`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmmutate_test.lua`, written first and seen failing: claim on a task with no payload, with a field run, and with freeform content only (file validates after each); claimant from `--as`, from `TM_CLAIMANT`, from the branch (suite starts with `require("testgit").isolate()`), and none outside git; second claim refused and file byte-identical; `--force`; release restores the file byte-for-byte to its state before the claim in all three payload shapes; release of an unclaimed task; a `Claimed` line inside a payload fence is not a claim; six concurrent `tm claim` runs on one task give exactly one success.
+    > **Completed:** 2026-11-16 git:290adb8
 
 - [ ] +claim @lua tm next passes over claimed tasks; tm next --claim selects and claims in one locked step id:hs2tw
     > **Depends:** id:vb6g7
