@@ -45,13 +45,14 @@
     > **Verify:** `make test` passes; new cases cover the warning and an unchanged exit status and standard output.
     > **Completed:** 2026-11-16 git:1f72b69
 
-- [ ] +cli @lua tm move prints the indented-task-line warning twice for the source file id:x3dd2
+- [x] +cli @lua tm move prints the indented-task-line warning twice for the source file id:x3dd2
     > **Context:** `tm move` calls `read_file` in `src/tmmutate.lua` twice on the source file, and the warning of id:gq96c is emitted inside `read_file`, so a source file holding an indented task line is reported twice. Found in review on 2026-11-16; the test in `tests/tmmutate_test.lua` checks only that the warning is present.
     > **Requirements:**
     > - Each indented task line is reported once per file per command, for every command that warns.
     > - The wording does not claim a line "was skipped" when it was never a candidate task, such as a checkbox nested under a prose bullet: say what the line is and point to `tm validate`.
     > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`.
     > **Verify:** `make test` passes; a new case counts one warning per line for `tm move`.
+    > **Completed:** 2026-11-16 git:83fb465
 
 - [ ] +validator @lua tm validate --fix: remaining errors carry line numbers of the unwritten repair, not of the file id:bxv8h
     > **Context:** When `--fix` cannot make a file conform it prints the errors left after the attempted repair (id:fnfgx), numbered against the repaired document it never wrote. A repair that adds or removes lines shifts them: with a leading frontmatter block and an unclosed fence, plain `tm validate` reports `Line 11: V12` and `--fix` reports `Line 8: V12` for the same unchanged file. Found in review on 2026-11-16.
