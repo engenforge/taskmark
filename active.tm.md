@@ -81,7 +81,7 @@
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmval_test.lua`, written first: a date alone and a date with a claimant are clean; a missing date, an impossible date and a claimant with no date each warn with exit status 0; two `Claimed` fields warn; the same lines on a completed task and inside a payload fence do not.
     > **Completed:** 2026-11-16 git:5288ebb
 
-- [ ] +claim +test @lua Parallel sessions in linked worktrees each claim a different task; document the workflow id:gj3qb
+- [x] +claim +test @lua Parallel sessions in linked worktrees each claim a different task; document the workflow id:gj3qb
     > **Depends:** id:hs2tw id:7k6tn
     > **Context:** The failure this work answers happens between sessions in linked worktrees (`build/<name>` on `stream/<name>`) that share the main checkout's `.tasks/`. id:8g0yt pinned concurrent `tm add` and `tm done` there; the claim needs the same end-to-end case, and the session instructions still tell an agent to run plain `tm next`.
     > **Requirements:**
@@ -92,3 +92,4 @@
     > - `tm` top-level help text for `next` mentions `--claim`.
     > **Files:** `tests/tmconfig_test.lua`, `README.md`, `AGENTS.md`, `src/tm`.
     > **Verify:** `make test` passes, also in an extracted source tarball without git on PATH (the new cases skip). The new cases fail when `--claim` is changed to select outside the lock.
+    > **Completed:** 2026-11-16 git:c80e159
