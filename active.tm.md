@@ -23,7 +23,7 @@
     > **Verify:** `make test` passes; a file holding the block as committed in 0b630e8 is reported `[FIXED]` and then validates.
     > **Completed:** 2026-11-16 git:315817a
 
-- [ ] +validator @lua tm validate --fix: say so when a repair was attempted and nothing was written id:fnfgx
+- [x] +validator @lua tm validate --fix: say so when a repair was attempted and nothing was written id:fnfgx
     > **Context:** When `tm validate --fix` cannot make a file conform, it prints the same `[FAIL]` lines as plain `tm validate` and exits 1, with nothing to show that a repair was tried or that the file was left untouched. Seen on 2026-11-16 with the indented task block of id:qspwd.
     > **Requirements:**
     > - After the remaining `[FAIL]` lines, print one line naming the file and saying that `--fix` could not repair it and wrote nothing.
@@ -31,6 +31,7 @@
     > - Decide whether the lines reported are the errors left after the attempted repair (as today) or the original ones, and say which in the man page.
     > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
     > **Verify:** `make test` passes; a new case covers an unrepairable file under `--fix`.
+    > **Completed:** 2026-11-16 git:e0c6a7c
 
 - [ ] +cli @lua Warn when list, next, id, add or done read a task file holding an indented task line they skip id:gq96c
     > **Context:** With the active file holding only an indented task block (see id:qspwd), `tm list` and `tm next` reported no pending tasks and `tm id` stamped a task in another file, none of them hinting that the active file held a task they could not read. The task looked finished or missing when it was only malformed.
