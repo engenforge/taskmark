@@ -33,7 +33,7 @@
     > **Verify:** `make test` passes; a new case covers an unrepairable file under `--fix`.
     > **Completed:** 2026-11-16 git:e0c6a7c
 
-- [ ] +cli @lua Warn when list, next, id, add or done read a task file holding an indented task line they skip id:gq96c
+- [x] +cli @lua Warn when list, next, id, add or done read a task file holding an indented task line they skip id:gq96c
     > **Context:** With the active file holding only an indented task block (see id:qspwd), `tm list` and `tm next` reported no pending tasks and `tm id` stamped a task in another file, none of them hinting that the active file held a task they could not read. The task looked finished or missing when it was only malformed.
     > **Requirements:**
     > - When a command that reads tasks meets a line that would be a task line but for one to three leading spaces, it prints a warning on standard error naming the file and line and pointing to `tm validate`.
@@ -42,3 +42,4 @@
     > - Does not run the full validator on every command: only this one cheap line test.
     > **Files:** `src/tmmutate.lua`, `src/tmid.lua`, `src/tmscan.lua`, `tests/tmmutate_test.lua`, `tests/tmid_test.lua`.
     > **Verify:** `make test` passes; new cases cover the warning and an unchanged exit status and standard output.
+    > **Completed:** 2026-11-16 git:1f72b69
