@@ -74,10 +74,11 @@
     > **Verify:** `make test` passes; the new cases cover an indented task line directly beneath a task and one after a blank line.
     > **Completed:** 2026-11-16 git:d796090
 
-- [ ] +cli @lua tm sweep reads task files without the indented-task-line warning id:6m0th
+- [x] +cli @lua tm sweep reads task files without the indented-task-line warning id:6m0th
     > **Context:** `tm sweep` reads task files through its own reader (`src/tmsweep.lua`), not `read_file` in `src/tmmutate.lua`, so it does not print the warning of id:gq96c. A completed task whose line is indented one to three spaces is left unswept without a word. Found in review on 2026-11-16; id:gq96c did not list `sweep`.
     > **Requirements:**
     > - `tm sweep` prints the same warning on standard error for the files it reads, with exit status and standard output unchanged.
     > - The check and its wording are shared with the other commands, not copied.
     > **Files:** `src/tmsweep.lua`, `src/tmmutate.lua` or `src/tmscan.lua`, `tests/tmsweep_test.lua`.
     > **Verify:** `make test` passes; a new case covers the warning from `tm sweep`.
+    > **Completed:** 2026-11-16 git:204922b
