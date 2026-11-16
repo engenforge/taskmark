@@ -21,6 +21,7 @@
     > - Add the repair to the list in `doc/tm.1.scd` and regenerate `doc/tm.1`.
     > **Files:** `src/tmval.lua`, `tests/fixtures` or `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
     > **Verify:** `make test` passes; a file holding the block as committed in 0b630e8 is reported `[FIXED]` and then validates.
+    > **Notes:** The repair was withdrawn the same day in git:5f9f59c: an indented task line may be a sub-item, so `--fix` leaves it and V7 names it instead. See id:x1sb8.
     > **Completed:** 2026-11-16 git:315817a
 
 - [x] +validator @lua tm validate --fix: say so when a repair was attempted and nothing was written id:fnfgx
@@ -43,3 +44,37 @@
     > **Files:** `src/tmmutate.lua`, `src/tmid.lua`, `src/tmscan.lua`, `tests/tmmutate_test.lua`, `tests/tmid_test.lua`.
     > **Verify:** `make test` passes; new cases cover the warning and an unchanged exit status and standard output.
     > **Completed:** 2026-11-16 git:1f72b69
+
+- [ ] +cli @lua tm move prints the indented-task-line warning twice for the source file id:x3dd2
+    > **Context:** `tm move` calls `read_file` in `src/tmmutate.lua` twice on the source file, and the warning of id:gq96c is emitted inside `read_file`, so a source file holding an indented task line is reported twice. Found in review on 2026-11-16; the test in `tests/tmmutate_test.lua` checks only that the warning is present.
+    > **Requirements:**
+    > - Each indented task line is reported once per file per command, for every command that warns.
+    > - The wording does not claim a line "was skipped" when it was never a candidate task, such as a checkbox nested under a prose bullet: say what the line is and point to `tm validate`.
+    > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`.
+    > **Verify:** `make test` passes; a new case counts one warning per line for `tm move`.
+
+- [ ] +validator @lua tm validate --fix: remaining errors carry line numbers of the unwritten repair, not of the file id:bxv8h
+    > **Context:** When `--fix` cannot make a file conform it prints the errors left after the attempted repair (id:fnfgx), numbered against the repaired document it never wrote. A repair that adds or removes lines shifts them: with a leading frontmatter block and an unclosed fence, plain `tm validate` reports `Line 11: V12` and `--fix` reports `Line 8: V12` for the same unchanged file. Found in review on 2026-11-16.
+    > **Requirements:**
+    > - Every line number `--fix` prints for a file it did not write matches that file on disk.
+    > - Choose between reporting the original errors and mapping the remaining ones back to their source lines, and state the choice in the man page.
+    > - The unrepairable-file test asserts that the "wrote nothing" line comes after the `[FAIL]` lines, which it does not check today.
+    > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
+    > **Verify:** `make test` passes; a new case uses a file whose repair changes its line count and checks the reported numbers against the file.
+
+- [ ] +validator @lua tm validate --fix: decide whether an indented task block beneath a task is still folded into its payload id:x1sb8
+    > **Context:** The repair of id:qspwd was withdrawn in git:5f9f59c because `--fix` cannot tell a misplaced task from a sub-item. The older behaviour still guesses the other way: a task line indented one to three spaces beneath a task becomes a bullet in that task's payload and loses its checkbox, and its own payload lines follow it there. So a task block indented by accident after another task is folded into the task above and reported `[FIXED]`. The man page states this as of git:5f9f59c.
+    > **Requirements:**
+    > - Decide whether `--fix` keeps converting such a line or leaves it alone so the file fails with the V7 message and nothing is written.
+    > - If it keeps converting, a line that directly follows the task (a tight sub-checklist) and one that follows a blank line may be treated differently; say which in the man page.
+    > - Pin the chosen behaviour with a test either way: neither case is covered today.
+    > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
+    > **Verify:** `make test` passes; the new cases cover an indented task line directly beneath a task and one after a blank line.
+
+- [ ] +cli @lua tm sweep reads task files without the indented-task-line warning id:6m0th
+    > **Context:** `tm sweep` reads task files through its own reader (`src/tmsweep.lua`), not `read_file` in `src/tmmutate.lua`, so it does not print the warning of id:gq96c. A completed task whose line is indented one to three spaces is left unswept without a word. Found in review on 2026-11-16; id:gq96c did not list `sweep`.
+    > **Requirements:**
+    > - `tm sweep` prints the same warning on standard error for the files it reads, with exit status and standard output unchanged.
+    > - The check and its wording are shared with the other commands, not copied.
+    > **Files:** `src/tmsweep.lua`, `src/tmmutate.lua` or `src/tmscan.lua`, `tests/tmsweep_test.lua`.
+    > **Verify:** `make test` passes; a new case covers the warning from `tm sweep`.
