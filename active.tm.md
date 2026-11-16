@@ -12,7 +12,7 @@
     > **Verify:** `make test` passes; the new cases fail if `is_git_boundary` is changed to treat an in-tree linked worktree as a boundary.
     > **Completed:** 2026-11-16 git:1a82d1d
 
-- [ ] +validator @lua tm validate --fix: dedent a task block indented one to three spaces id:qspwd
+- [x] +validator @lua tm validate --fix: dedent a task block indented one to three spaces id:qspwd
     > **Context:** A task block committed with a two-space indent (tasks branch commit 0b630e8) failed `tm validate` with V7 on the task line and V8 on each payload line, and `tm validate --fix` left it alone: `fix_document` in `src/tmval.lua` re-indents lines only once it is inside a task, and an indented task line is never classified as a task. The block had to be dedented by hand on 2026-11-16 (id:8g0yt).
     > **Requirements:**
     > - `--fix` recognises a task line indented one to three spaces and removes that indent from it and from the payload lines beneath it, so the payload lands on the four-space column.
@@ -21,6 +21,7 @@
     > - Add the repair to the list in `doc/tm.1.scd` and regenerate `doc/tm.1`.
     > **Files:** `src/tmval.lua`, `tests/fixtures` or `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
     > **Verify:** `make test` passes; a file holding the block as committed in 0b630e8 is reported `[FIXED]` and then validates.
+    > **Completed:** 2026-11-16 git:315817a
 
 - [ ] +validator @lua tm validate --fix: say so when a repair was attempted and nothing was written id:fnfgx
     > **Context:** When `tm validate --fix` cannot make a file conform, it prints the same `[FAIL]` lines as plain `tm validate` and exits 1, with nothing to show that a repair was tried or that the file was left untouched. Seen on 2026-11-16 with the indented task block of id:qspwd.
