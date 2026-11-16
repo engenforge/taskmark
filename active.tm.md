@@ -1,6 +1,6 @@
 # Current Sprint
 
-- [ ] +claim @spec Specify task claiming: a `Claimed` field that selection passes over id:t1ewr
+- [x] +claim @spec Specify task claiming: a `Claimed` field that selection passes over id:t1ewr
     > **Context:** `tm` has no claimed state: a task another session is working on is pending for everyone, and `tm next` is deterministic, so two parallel sessions (linked worktrees sharing the main checkout's `.tasks/`) get the same task. `.tm.lock` protects each write but nothing records that a task is taken. This task settles the design in the specification; id:vb6g7, id:hs2tw, id:7k6tn, id:gs33j and id:gj3qb implement it.
     > **Requirements:**
     > - §4.4.2: register the key `Claimed`, value `YYYY-MM-DD` optionally followed by free text naming the claimant (`> **Claimed:** 2026-11-16 stream/s1`). The claimant is for people; no tool compares it.
@@ -15,6 +15,7 @@
     > **Decision:** Whether this stays an amendment to SPEC-TASKMARK-05 or becomes SPEC-TASKMARK-06 is the maintainer's. 04 to 05 was renamed for the identifier and `Depends`, an addition of the same kind, which argues for 06; the rename touches the spec header, `src/tm`, the validator messages and the tests, so do it as its own commit if chosen. Every 05 document conforms either way, and a 05 tool preserves the field but still selects a claimed task.
     > **Files:** `doc/taskmark_spec.md`, `CHANGELOG.md`.
     > **Verify:** `make test` passes (the spec's examples are checked by `tests/commonmark_test.lua` where built); every later task's requirement cites a sentence this one added.
+    > **Completed:** 2026-11-16 git:3b3e144
 
     Rejected while planning, so they are not reopened without a reason:
 
