@@ -54,7 +54,7 @@
     > **Verify:** `make test` passes; a new case counts one warning per line for `tm move`.
     > **Completed:** 2026-11-16 git:83fb465
 
-- [ ] +validator @lua tm validate --fix: remaining errors carry line numbers of the unwritten repair, not of the file id:bxv8h
+- [x] +validator @lua tm validate --fix: remaining errors carry line numbers of the unwritten repair, not of the file id:bxv8h
     > **Context:** When `--fix` cannot make a file conform it prints the errors left after the attempted repair (id:fnfgx), numbered against the repaired document it never wrote. A repair that adds or removes lines shifts them: with a leading frontmatter block and an unclosed fence, plain `tm validate` reports `Line 11: V12` and `--fix` reports `Line 8: V12` for the same unchanged file. Found in review on 2026-11-16.
     > **Requirements:**
     > - Every line number `--fix` prints for a file it did not write matches that file on disk.
@@ -62,6 +62,7 @@
     > - The unrepairable-file test asserts that the "wrote nothing" line comes after the `[FAIL]` lines, which it does not check today.
     > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
     > **Verify:** `make test` passes; a new case uses a file whose repair changes its line count and checks the reported numbers against the file.
+    > **Completed:** 2026-11-16 git:dafdf85
 
 - [ ] +validator @lua tm validate --fix: decide whether an indented task block beneath a task is still folded into its payload id:x1sb8
     > **Context:** The repair of id:qspwd was withdrawn in git:5f9f59c because `--fix` cannot tell a misplaced task from a sub-item. The older behaviour still guesses the other way: a task line indented one to three spaces beneath a task becomes a bullet in that task's payload and loses its checkbox, and its own payload lines follow it there. So a task block indented by accident after another task is folded into the task above and reported `[FIXED]`. The man page states this as of git:5f9f59c.
