@@ -68,7 +68,7 @@
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: done on a claimed task leaves `Completed` and no `Claimed`, and the file validates, for a claim that is the only payload line, one in a field run, and one followed by freeform content; list output with and without claims; `--claimed`, `--unclaimed` and their combination with a tag; move keeps the claim.
     > **Completed:** 2026-11-16 git:1aef4fa
 
-- [ ] +claim +validator @lua tm validate warns on a malformed `Claimed` value id:gs33j
+- [x] +claim +validator @lua tm validate warns on a malformed `Claimed` value id:gs33j
     > **Depends:** id:t1ewr
     > **Context:** `tm next` passes over any task with a `Claimed` field, so a hand-written one with a mistyped value still takes the task out of the queue. §1.5 lets a validator warn about it without failing the document.
     > **Requirements:**
@@ -79,6 +79,7 @@
     > - The warning list in `doc/tm.1.scd` and the header comment of `src/tmval.lua`, regenerated `doc/tm.1`, CHANGELOG.
     > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmval_test.lua`, written first: a date alone and a date with a claimant are clean; a missing date, an impossible date and a claimant with no date each warn with exit status 0; two `Claimed` fields warn; the same lines on a completed task and inside a payload fence do not.
+    > **Completed:** 2026-11-16 git:5288ebb
 
 - [ ] +claim +test @lua Parallel sessions in linked worktrees each claim a different task; document the workflow id:gj3qb
     > **Depends:** id:hs2tw id:7k6tn
