@@ -41,7 +41,7 @@
     > **Verify:** `make test` and `make man-check` pass. New cases in `tests/tmmutate_test.lua`, written first and seen failing: claim on a task with no payload, with a field run, and with freeform content only (file validates after each); claimant from `--as`, from `TM_CLAIMANT`, from the branch (suite starts with `require("testgit").isolate()`), and none outside git; second claim refused and file byte-identical; `--force`; release restores the file byte-for-byte to its state before the claim in all three payload shapes; release of an unclaimed task; a `Claimed` line inside a payload fence is not a claim; six concurrent `tm claim` runs on one task give exactly one success.
     > **Completed:** 2026-11-16 git:290adb8
 
-- [ ] +claim @lua tm next passes over claimed tasks; tm next --claim selects and claims in one locked step id:hs2tw
+- [x] +claim @lua tm next passes over claimed tasks; tm next --claim selects and claims in one locked step id:hs2tw
     > **Depends:** id:vb6g7
     > **Context:** This is the change that closes the race. `tm next` followed by `tm claim` is two steps, and two sessions can both read the same answer between them; selection and the claim have to happen inside one lock.
     > **Requirements:**
@@ -53,6 +53,7 @@
     > - `USAGE.next`, `doc/tm.1.scd` and regenerated `doc/tm.1`, README session-start step, CHANGELOG (under Changed: `tm next` no longer returns a claimed task).
     > **Files:** `src/tmmutate.lua`, `tests/tmmutate_test.lua`, `doc/tm.1.scd`, `doc/tm.1`, `README.md`, `CHANGELOG.md`.
     > **Verify:** `make test` and `make man-check` pass. New cases, written first: `tm next` skips a claimed first task and a claimed `(A)` task; a task depending on a claimed, pending task is not ready; `tm next --claim` twice in sequence returns two different tasks; N concurrent `tm next --claim` runs over N ready tasks print N distinct handles, every task carries exactly one `Claimed` field, and the file validates; with one ready task and several concurrent runs exactly one prints a task; the standard-error note when everything left is claimed; `tm next` after `tm release` returns the task again.
+    > **Completed:** 2026-11-16 git:59a197a
 
 - [ ] +claim @lua tm done clears the claim; tm list shows it id:7k6tn
     > **Depends:** id:vb6g7
