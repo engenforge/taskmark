@@ -64,7 +64,7 @@
     > **Verify:** `make test` passes; a new case uses a file whose repair changes its line count and checks the reported numbers against the file.
     > **Completed:** 2026-11-16 git:dafdf85
 
-- [ ] +validator @lua tm validate --fix: decide whether an indented task block beneath a task is still folded into its payload id:x1sb8
+- [x] +validator @lua tm validate --fix: decide whether an indented task block beneath a task is still folded into its payload id:x1sb8
     > **Context:** The repair of id:qspwd was withdrawn in git:5f9f59c because `--fix` cannot tell a misplaced task from a sub-item. The older behaviour still guesses the other way: a task line indented one to three spaces beneath a task becomes a bullet in that task's payload and loses its checkbox, and its own payload lines follow it there. So a task block indented by accident after another task is folded into the task above and reported `[FIXED]`. The man page states this as of git:5f9f59c.
     > **Requirements:**
     > - Decide whether `--fix` keeps converting such a line or leaves it alone so the file fails with the V7 message and nothing is written.
@@ -72,6 +72,7 @@
     > - Pin the chosen behaviour with a test either way: neither case is covered today.
     > **Files:** `src/tmval.lua`, `tests/tmval_test.lua`, `doc/tm.1.scd`, `doc/tm.1`.
     > **Verify:** `make test` passes; the new cases cover an indented task line directly beneath a task and one after a blank line.
+    > **Completed:** 2026-11-16 git:d796090
 
 - [ ] +cli @lua tm sweep reads task files without the indented-task-line warning id:6m0th
     > **Context:** `tm sweep` reads task files through its own reader (`src/tmsweep.lua`), not `read_file` in `src/tmmutate.lua`, so it does not print the warning of id:gq96c. A completed task whose line is indented one to three spaces is left unswept without a word. Found in review on 2026-11-16; id:gq96c did not list `sweep`.
