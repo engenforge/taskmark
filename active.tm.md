@@ -93,3 +93,6 @@
     > **Files:** `tests/tmconfig_test.lua`, `README.md`, `AGENTS.md`, `src/tm`.
     > **Verify:** `make test` passes, also in an extracted source tarball without git on PATH (the new cases skip). The new cases fail when `--claim` is changed to select outside the lock.
     > **Completed:** 2026-11-16 git:5140ac7
+
+- [x] +tree @lua Add `tm tree` command to display task dependency chains without brackets around IDs id:br241
+    > **Completed:** 2026-11-17 git:18e54a6
