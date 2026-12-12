@@ -96,3 +96,12 @@
 
 - [x] +tree @lua Add `tm tree` command to display task dependency chains without brackets around IDs id:br241
     > **Completed:** 2026-11-17 git:18e54a6
+
+- [x] +cli tm search: find tasks by text in their line or payload, with file and line id:ezhdy
+    > **Completed:** 2026-12-12 git:f9ad482
+
+- [x] +claim tm next without --claim reminds the caller on stderr to claim the task (transcripts: plain next outnumbered next --claim more than 100 to 1) id:p8vy7
+    > **Completed:** 2026-12-12 git:f9ad482
+
+- [x] +cli tm id and other multi-file commands counted a task file twice when named by a different path than the configured one id:qg62m
+    > **Completed:** 2026-12-12 git:f9ad482
