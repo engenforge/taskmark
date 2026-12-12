@@ -74,7 +74,8 @@ the current working directory (the layout described by the spec).
 	TASK IDENTIFIERS) is met once the task it names is completed, in any
 	task file. A dependency naming no task counts as unmet and is reported
 	on standard error. With *--claim*, selects and stamps `Claimed` in one
-	step under `.tm.lock`. When no task is ready, prints nothing on standard
+	step under `.tm.lock`; without it, a reminder to claim the task before
+	starting goes to standard error. When no task is ready, prints nothing on standard
 	output, a note on standard error (naming how many are claimed when any
 	were passed over, and each task waiting on one still pending in
 	_future.tm.md_, which cannot complete until it is promoted), and
@@ -91,6 +92,16 @@ the current working directory (the layout described by the spec).
 	already carries one, such as one carried over from an existing
 	numbering scheme (`tm add "Fix the parser id:z0114"`); a supplied
 	identifier that already occurs in any task file is an error.
+
+*search* [--all] [--not _TAG_]... [_TAG_...] [--tasks-dir _DIR_] [--] _<text>_ [_file_...]
+	List the tasks whose task line or payload contains _text_, compared
+	literally and without regard to case, in the format of *list* followed
+	by the file and line of the task, and each matching payload line
+	beneath it with its own file and line. Searches the pending tasks of
+	_active.tm.md_ and _future.tm.md_, or of the files given; *--all* adds
+	completed tasks (marked `[x]`) and, with no files given,
+	_completed.tm.md_ and the archive. Tag filters apply as for *list*.
+	Exits 1, with a note on standard error, when no task matches.
 
 *id* [--tasks-dir _DIR_] [_file_...]
 	Stamp a new identifier on every pending task that lacks one, in

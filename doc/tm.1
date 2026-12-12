@@ -90,7 +90,8 @@ flag, or the first in file order when none is flagged.\& A dependency (see
 TASK IDENTIFIERS) is met once the task it names is completed, in any
 task file.\& A dependency naming no task counts as unmet and is reported
 on standard error.\& With \fB\-\-claim\fR, selects and stamps `Claimed` in one
-step under `.\&tm.\&lock`.\& When no task is ready, prints nothing on standard
+step under `.\&tm.\&lock`; without it, a reminder to claim the task before
+starting goes to standard error.\& When no task is ready, prints nothing on standard
 output, a note on standard error (naming how many are claimed when any
 were passed over, and each task waiting on one still pending in
 \fIfuture.\&tm.\&md\fR, which cannot complete until it is promoted), and
@@ -109,6 +110,18 @@ is stamped with a new identifier (see TASK IDENTIFIERS) unless its text
 already carries one, such as one carried over from an existing
 numbering scheme (`tm add "Fix the parser id:z0114"`); a supplied
 identifier that already occurs in any task file is an error.\&
+.PP
+.RE
+\fBsearch\fR [\-\-all] [\-\-not \fITAG\fR].\&.\&.\& [\fITAG\fR.\&.\&.\&] [\-\-tasks\-dir \fIDIR\fR] [\-\-] \fI<text>\fR [\fIfile\fR.\&.\&.\&]
+.RS 4
+List the tasks whose task line or payload contains \fItext\fR, compared
+literally and without regard to case, in the format of \fBlist\fR followed
+by the file and line of the task, and each matching payload line
+beneath it with its own file and line.\& Searches the pending tasks of
+\fIactive.\&tm.\&md\fR and \fIfuture.\&tm.\&md\fR, or of the files given; \fB\-\-all\fR adds
+completed tasks (marked `[x]`) and, with no files given,
+\fIcompleted.\&tm.\&md\fR and the archive.\& Tag filters apply as for \fBlist\fR.\&
+Exits 1, with a note on standard error, when no task matches.\&
 .PP
 .RE
 \fBid\fR [\-\-tasks\-dir \fIDIR\fR] [\fIfile\fR.\&.\&.\&]

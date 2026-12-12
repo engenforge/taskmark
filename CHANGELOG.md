@@ -10,7 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `tm search <text> [--all] [TAG...] [file...]` lists the tasks whose line or payload contains the text (literal, case-insensitive), with the file and line of each match, so a task is found without reading or grepping the task files.
+- `tm next` without `--claim` reminds the caller on standard error to claim the task before starting, since parallel sessions only stay apart when every session claims.
 - `tm tree [--pending|--all] [--ascii] [--not TAG]... [TAG...]` displays a top-down dependency forest (blocker to unblocked) with handles shown without brackets, separating independent chains of work and flagging `(ready)` / `(claimed: VALUE)` state, diamond cross-references, cycles, and external or unknown blockers.
+
+### Fixed
+- `tm id`, `tm add`, `tm tree` and the dependency lookup of `tm next` no longer count a task file twice when it is named by a different path than the configured one (`tm id active.tm.md` inside a mounted `.tasks/`), which reported every identifier as carried by two tasks.
 
 ---
 

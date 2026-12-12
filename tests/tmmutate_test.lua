@@ -904,7 +904,11 @@ do
         out:find("First", 1, true) ~= nil and out:find("== .tasks/future.tm.md", 1, true) ~= nil, out)
 
     out, code = tm_in(tmp, "next --not @review")
-    check("cli", "next prints the one task to start", code == 0 and out:match("^%[[0-9a-z]+%] %+api Second id:[0-9a-z]+\n$") ~= nil, out)
+    check("cli", "next prints the one task to start", code == 0 and out:match("^%[[0-9a-z]+%] %+api Second id:[0-9a-z]+\n") ~= nil, out)
+    check("cli", "next without --claim reminds the caller to claim the task",
+        out:match("\ntm: claim it before starting: tm claim id:[0-9a-z]+ %(or tm next %-%-claim%)\n$") ~= nil, out)
+    local stdout_only = io.popen("cd " .. tmio.shell_quote(tmp) .. " && lua " .. tm_abs .. " next --not @review 2>/dev/null"):read("*a")
+    check("cli", "the claim reminder is on stderr only", stdout_only:match("^%[[0-9a-z]+%] [^\n]*\n$") ~= nil, stdout_only)
     out, code = tm_in(tmp, "next @nowhere")
     check("cli", "next with nothing ready: exit 0 and a note", code == 0 and out:find("no task is ready", 1, true) ~= nil, out)
 
@@ -917,8 +921,57 @@ do
     check("cli", "id warns about an identifier on two tasks",
         code == 0 and out:find("id:" .. second .. " is carried by 2 tasks", 1, true) ~= nil, out)
 
+    write(tmp .. "/.tasks/future.tm.md", "# Planned Work\n\n- [ ] Later\n")
+    out, code = tm_in(tmp .. "/.tasks", "id --tasks-dir " .. tmio.shell_quote(tmp .. "/.tasks") .. " active.tm.md")
+    check("cli", "id given a relative path to a configured file does not count it twice",
+        code == 0 and not out:find("is carried by", 1, true), out)
+
     out, code = tm_in(tmp, "help")
     check("cli", "help lists id and next", out:find("\n  id ", 1, true) ~= nil and out:find("\n  next ", 1, true) ~= nil)
+    cleanup_dir(tmp)
+end
+
+-- ── CLI: search ───────────────────────────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    tmio.mkdir_p(tmp .. "/.tasks")
+    write(tmp .. "/.tasks/active.tm.md", "# Current Sprint\n\n" ..
+        "- [ ] +api Fix the Parser crash id:aaaa1\n    > **Created:** 2026-12-01\n\n    The lexer drops a token.\n\n" ..
+        "- [ ] +web Style the page id:aaaa2\n\n" ..
+        "- [x] +api Old parser work id:aaaa3\n    > **Completed:** 2026-11-01\n")
+    write(tmp .. "/.tasks/future.tm.md", "# Planned Work\n\n- [ ] +api Rewrite the parser id:aaaa4\n")
+    write(tmp .. "/.tasks/completed.tm.md", "# Completed\n\n- [x] +api Parser prototype id:aaaa5\n    > **Completed:** 2026-10-01\n")
+
+    local out, code = tm_in(tmp, "search parser")
+    check("search", "matches task lines case-insensitively in active and future",
+        code == 0 and out:find("[aaaa1] +api Fix the Parser crash id:aaaa1", 1, true) and out:find("[aaaa4]", 1, true), out)
+    check("search", "names the file and line of each match",
+        out:find(".tasks/active.tm.md:3", 1, true) ~= nil and out:find(".tasks/future.tm.md:3", 1, true) ~= nil, out)
+    check("search", "leaves completed tasks out by default",
+        not out:find("aaaa3", 1, true) and not out:find("aaaa5", 1, true), out)
+
+    out = tm_in(tmp, "search lexer")
+    check("search", "matches payload text and shows the matching line",
+        out:find("[aaaa1]", 1, true) and out:find("active.tm.md:6: The lexer drops a token.", 1, true), out)
+
+    out = tm_in(tmp, "search --all parser")
+    check("search", "--all adds completed tasks, marked done",
+        out:find("[aaaa3] [x]", 1, true) and out:find("[aaaa5] [x]", 1, true), out)
+
+    out, code = tm_in(tmp, "search parser --not +api")
+    check("search", "tag filters apply", code == 1 and not out:find("[aaaa", 1, true), out)
+    out, code = tm_in(tmp, "search parser +api .tasks/future.tm.md")
+    check("search", "files given replace the defaults", code == 0 and out:find("aaaa4", 1, true) and not out:find("aaaa1", 1, true), out)
+
+    out, code = tm_in(tmp, "search nomatch")
+    check("search", "no match: exit 1 and a note", code == 1 and out:find("no task matches", 1, true) ~= nil, out)
+    out, code = tm_in(tmp, "search")
+    check("search", "requires a pattern", code ~= 0 and out:find("Usage: tm search", 1, true) ~= nil, out)
+    out = tm_in(tmp, "search 'a.c'")
+    check("search", "the pattern is literal text", not out:find("aaaa", 1, true), out)
+    out = tm_in(tmp, "help")
+    check("search", "help lists search", out:find("\n  search ", 1, true) ~= nil, out)
     cleanup_dir(tmp)
 end
 

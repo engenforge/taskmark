@@ -915,7 +915,7 @@ end
 -- `paths` plus `extra` when it is not already among them.
 with_file = function(paths, extra)
     for _, p in ipairs(paths) do
-        if p == extra then return paths end
+        if p == extra or same_file(p, extra) then return paths end
     end
     paths[#paths + 1] = extra
     return paths
@@ -1116,6 +1116,43 @@ end
 
 -- ── tm next ───────────────────────────────────────────────────────────────
 
+-- ── tm search ─────────────────────────────────────────────────────────────
+
+-- Tasks in `files` whose task line or payload contains `text` (literal,
+-- case-insensitive). opts: filter ("pending"|"all"), tags, not_tags.
+-- Returns output lines, or nil, reason.
+function M.search(files, text, opts)
+    opts = opts or {}
+    local needle = text:lower()
+    local out = {}
+    for _, f in ipairs(files) do
+        local lines = read_file(f, opts.warned)
+        if not lines then return nil, "no such file: " .. f end
+        local tasks = tmscan.tasks(lines)
+        local handles = M.handles(tasks)
+        for _, t in ipairs(tasks) do
+            if (opts.filter == "all" or not t.done) and has_tags(t.summary, opts.tags, opts.not_tags) then
+                local hits = {}
+                for i = t.line, block_end(lines, t) do
+                    if lines[i]:lower():find(needle, 1, true) then hits[#hits + 1] = i end
+                end
+                if #hits > 0 then
+                    local mark = opts.filter == "all" and (t.done and " [x]" or " [ ]") or ""
+                    out[#out + 1] = string.format("[%s]%s %s  (%s:%d)", handles[t], mark, t.summary, f, t.line)
+                    for _, i in ipairs(hits) do
+                        if i ~= t.line then
+                            local l = lines[i]:gsub("^%s+", "")
+                            if #l > 160 then l = l:sub(1, 157) .. "..." end
+                            out[#out + 1] = string.format("    %s:%d: %s", f, i, l)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
 local function select_next(lines, file, cfg, opts)
     local tasks = tmscan.tasks(lines)
     local handles = M.handles(tasks)
@@ -1207,6 +1244,9 @@ local USAGE = {
     payload = "Usage: tm payload [options] [--] <handle-or-pattern>   (options: --append | --replace, --file FILE, --tasks-dir DIR)\n" ..
            "  Prints the task's payload without its four-space indent. --append adds standard input beneath it,\n" ..
            "  --replace puts standard input in its place; the input is unindented payload content.",
+    search = "Usage: tm search [--all] [--not TAG]... [TAG...] [--tasks-dir DIR] [--] <text> [file...]\n" ..
+           "  Lists tasks whose line or payload contains <text> (literal, case-insensitive): active and future\n" ..
+           "  files by default, --all adds completed tasks and the archive. Exit 1 when nothing matches.",
     add  = "Usage: tm add [options] [--] <task-text>   (options: -p|--priority PRI, --section SECTION | --before TASK | --after TASK, --file FILE, --tasks-dir DIR)\n" ..
            "  A new identifier is stamped unless <task-text> already carries one (e.g. id:z0114), which must be unused.",
 }
@@ -1346,14 +1386,14 @@ function M.run(subcmd, args)
     -- For list, tree, and next, a positional starting with '+' or '@' is a tag
     -- filter; anything else names a file (`./@name` for a file so named).
     local tags = {}
-    if subcmd == "list" or subcmd == "tree" or subcmd == "next" then
+    if subcmd == "list" or subcmd == "tree" or subcmd == "next" or subcmd == "search" then
         local others = {}
         for _, p in ipairs(positionals) do
             if p:match("^[+@]") then tags[#tags + 1] = p else others[#others + 1] = p end
         end
         positionals = others
     elseif #not_tags > 0 then
-        tmio.die("--not applies only to tm list, tm tree, and tm next\n" .. USAGE[subcmd])
+        tmio.die("--not applies only to tm list, tm tree, tm next, and tm search\n" .. USAGE[subcmd])
     end
 
     if subcmd == "next" then
@@ -1368,10 +1408,39 @@ function M.run(subcmd, args)
         for _, w in ipairs(warnings) do io.stderr:write("tm: " .. w .. "\n") end
         if task then
             print(string.format("[%s] %s", handles[task], task.summary))
+            if not opts.claim then
+                -- On stderr, so a script reading stdout sees only the task.
+                io.stderr:write(string.format("tm: claim it before starting: tm claim %s (or tm next --claim)\n",
+                    tmid.of(task.summary) and (tmid.PREFIX .. tmid.of(task.summary)) or handles[task]))
+            end
         elseif claimed_skipped and claimed_skipped > 0 then
             io.stderr:write(string.format("tm: no task is ready (%d claimed; see tm list)\n", claimed_skipped))
         else
             io.stderr:write("tm: no task is ready\n")
+        end
+        os.exit(0)
+    end
+
+    if subcmd == "search" then
+        if #positionals == 0 then tmio.die("tm search requires text to look for.\n" .. USAGE.search) end
+        local text = table.remove(positionals, 1)
+        local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
+        local files = positionals
+        if #files == 0 then
+            if filter == "all" then
+                files = tmid.task_files(cfg)
+            else
+                for _, p in ipairs({ cfg.active_path, cfg.future_path }) do
+                    if tmio.file_exists(p) then files[#files + 1] = p end
+                end
+            end
+        end
+        local out, err = M.search(files, text, { filter = filter, tags = tags, not_tags = not_tags, warned = {} })
+        if not out then tmio.die(err) end
+        for _, line in ipairs(out) do print(line) end
+        if #out == 0 then
+            io.stderr:write("tm: no task matches '" .. text .. "'\n")
+            os.exit(1)
         end
         os.exit(0)
     end
