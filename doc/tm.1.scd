@@ -66,11 +66,13 @@ the current working directory (the layout described by the spec).
 	the given files and then in every task file. Accepts the same
 	tag filters and file arguments as *list*.
 
-*next* [--claim [--as _NAME_]] [--not _TAG_]... [_TAG_...] [--file _FILE_] [--tasks-dir _DIR_]
+*next* [--all | --claim [--as _NAME_]] [--not _TAG_]... [_TAG_...] [--file _FILE_] [--tasks-dir _DIR_]
 	Print the task to start, in the format of *list*: among the unclaimed
 	pending tasks of _active.tm.md_ (or *--file*) that match the tag
 	filters and have no unmet dependency, the one with the highest priority
-	flag, or the first in file order when none is flagged. A dependency (see
+	flag, or the first in file order when none is flagged. With *--all*,
+	print every ready task, one line each, in that same order; cannot be
+	combined with *--claim*. A dependency (see
 	TASK IDENTIFIERS) is met once the task it names is completed, in any
 	task file. A dependency naming no task counts as unmet and is reported
 	on standard error. With *--claim*, selects and stamps `Claimed` in one

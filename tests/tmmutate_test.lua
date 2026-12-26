@@ -1978,6 +1978,107 @@ do
     cleanup_dir(tmp)
 end
 
+-- ── tm next --all (tqqnr) ─────────────────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    local active = tmp .. "/.tasks/active.tm.md"
+    local function reset(body)
+        os.execute("mkdir -p " .. tmio.shell_quote(tmp .. "/.tasks"))
+        write(active, body)
+    end
+
+    -- C1: two ready tasks, one blocked, one claimed, one done
+    reset(table.concat({
+        "# Current Sprint",
+        "",
+        "- [ ] Ready first +alpha @dev id:rd001",
+        "- [ ] Blocked task +alpha id:bl001",
+        "    > **Depends:** id:rd001",
+        "- [ ] Claimed task +alpha id:cl001",
+        "    > **Claimed:** 2026-12-26 alice",
+        "- [x] Done task +alpha id:dn001",
+        "    > **Completed:** 2026-12-25",
+        "- [ ] Ready second +beta @ops id:rd002",
+        "",
+    }, "\n"))
+    local out, code = tm_in(tmp, "next --all")
+    local lines = {}
+    for line in out:gmatch("[^\n]+") do lines[#lines + 1] = line end
+    check("next-all", "C1: exits 0", code == 0, out)
+    check("next-all", "C1: prints exactly the two ready tasks in order",
+        #lines == 2
+            and lines[1] == "[rd001] Ready first +alpha @dev id:rd001"
+            and lines[2] == "[rd002] Ready second +beta @ops id:rd002",
+        out)
+
+    -- C2: lower task with (A) is printed first, matching plain tm next
+    reset(table.concat({
+        "# Current Sprint",
+        "",
+        "- [ ] Unflagged first id:uf001",
+        "- [ ] (B) Priority B id:pb001",
+        "- [ ] (A) Priority A id:pa001",
+        "- [ ] Unflagged second id:uf002",
+        "",
+    }, "\n"))
+    local one_out, one_code = tm_in(tmp, "next 2>/dev/null")
+    local all_out, all_code = tm_in(tmp, "next --all")
+    local all_lines = {}
+    for line in all_out:gmatch("[^\n]+") do all_lines[#all_lines + 1] = line end
+    check("next-all", "C2: priority order with (A) first and matching plain tm next",
+        one_code == 0 and all_code == 0
+            and #all_lines == 4
+            and all_lines[1] == (one_out:match("^([^\n]+)"))
+            and all_lines[1]:find("[pa001]", 1, true) ~= nil
+            and all_lines[2]:find("[pb001]", 1, true) ~= nil
+            and all_lines[3]:find("[uf001]", 1, true) ~= nil
+            and all_lines[4]:find("[uf002]", 1, true) ~= nil,
+        "one=" .. one_out .. "\nall=" .. all_out)
+
+    -- C3: --not TAG and tag filter narrow the list
+    reset(table.concat({
+        "# Current Sprint",
+        "",
+        "- [ ] Alpha dev +alpha @dev id:ad001",
+        "- [ ] Alpha ops +alpha @ops id:ao001",
+        "- [ ] Beta dev +beta @dev id:bd001",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "next --all +alpha")
+    check("next-all", "C3: tag filter narrows list",
+        code == 0 and out:find("[ad001]", 1, true) ~= nil
+            and out:find("[ao001]", 1, true) ~= nil
+            and out:find("[bd001]", 1, true) == nil, out)
+    out, code = tm_in(tmp, "next --all --not @ops")
+    check("next-all", "C3: --not TAG narrows list",
+        code == 0 and out:find("[ad001]", 1, true) ~= nil
+            and out:find("[bd001]", 1, true) ~= nil
+            and out:find("[ao001]", 1, true) == nil, out)
+
+    -- C4: --all --claim exits non-zero and changes no file
+    local before = read(active)
+    out, code = tm_in(tmp, "next --all --claim")
+    check("next-all", "C4: --all --claim exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == before, out)
+
+    -- Empty ready set matches tm next message and exit code
+    reset(table.concat({
+        "# Current Sprint",
+        "",
+        "- [ ] Claimed only id:cl001",
+        "    > **Claimed:** 2026-12-26 alice",
+        "",
+    }, "\n"))
+    one_out, one_code = tm_in(tmp, "next")
+    all_out, all_code = tm_in(tmp, "next --all")
+    check("next-all", "nothing ready matches tm next message and exit code",
+        all_code == one_code and all_out == one_out and all_out:find("no task is ready", 1, true) ~= nil,
+        "one=" .. one_out .. "\nall=" .. all_out)
+
+    cleanup_dir(tmp)
+end
+
 -- ── Summary ──────────────────────────────────────────────────────────────
 
 print(string.format("Results: %d passed, %d failed, %d total", passed, failed, passed + failed))

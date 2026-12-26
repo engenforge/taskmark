@@ -1158,9 +1158,10 @@ local function select_next(lines, file, cfg, opts)
     local handles = M.handles(tasks)
     local locs = tmid.locations(with_file(tmid.task_files(cfg), file))
     local warnings, stalls = {}, {}
-    local best
+    local ready_list = {}
+    local order = {}
     local claimed_skipped = 0
-    for _, t in ipairs(tasks) do
+    for idx, t in ipairs(tasks) do
         if not t.done and has_tags(t.summary, opts.tags, opts.not_tags) then
             if claim_of(lines, t) then
                 claimed_skipped = claimed_skipped + 1
@@ -1178,27 +1179,40 @@ local function select_next(lines, file, cfg, opts)
                     end
                     if not (loc and loc.status == "done") then ready = false end
                 end
-                -- "~" sorts after every priority letter; strict < keeps file order.
-                if ready and (not best or (t.priority or "~") < (best.priority or "~")) then best = t end
+                if ready then
+                    order[t] = idx
+                    ready_list[#ready_list + 1] = t
+                end
             end
         end
     end
+    -- "~" sorts after every priority letter; tie-break by file order.
+    table.sort(ready_list, function(a, b)
+        local pa, pb = a.priority or "~", b.priority or "~"
+        if pa ~= pb then return pa < pb end
+        return order[a] < order[b]
+    end)
+    local best = ready_list[1]
     -- A task deferred to the future file never completes where it is, so
     -- an empty queue that waits on one is stalled rather than busy: say so.
     if not best then
         for _, w in ipairs(stalls) do warnings[#warnings + 1] = w end
     end
-    return best, handles, warnings, claimed_skipped
+    return best, handles, warnings, claimed_skipped, ready_list
 end
 
 -- The task to start (§5.1): among the unclaimed pending tasks of the active
 -- file that match the tag filters and have no unmet dependency, the one with
 -- the highest priority flag, or the first in file order when none is
 -- flagged. A dependency is met only when the task it names is completed,
--- in any task file. opts: file | tasks_dir, tags, not_tags, claim, as, date.
--- Returns task (nil when none is ready), handles, warnings, err, claimed_skipped.
+-- in any task file. opts: file | tasks_dir, tags, not_tags, claim, as, date,
+-- all. Returns task (nil when none is ready), handles, warnings, err,
+-- claimed_skipped, ready_list.
 function M.next(opts)
     opts = opts or {}
+    if opts.all and opts.claim then
+        return nil, nil, nil, "--all cannot be used with --claim"
+    end
     local claimant
     if opts.claim then
         local cerr
@@ -1212,21 +1226,21 @@ function M.next(opts)
     if not opts.claim then
         local lines = read_file(file)
         if not lines then return nil, nil, nil, "no such file: " .. file end
-        local best, handles, warnings, claimed_skipped = select_next(lines, file, cfg, opts)
-        return best, handles, warnings, nil, claimed_skipped
+        local best, handles, warnings, claimed_skipped, ready_list = select_next(lines, file, cfg, opts)
+        return best, handles, warnings, nil, claimed_skipped, ready_list
     end
 
     return tmio.with_lock(dir_of(file), function()
         local lines, nl = read_file(file)
         if not lines then return nil, nil, nil, "no such file: " .. file end
-        local best, handles, warnings, claimed_skipped = select_next(lines, file, cfg, opts)
+        local best, handles, warnings, claimed_skipped, ready_list = select_next(lines, file, cfg, opts)
         if best then
             local value = (opts.date or os.date("%Y-%m-%d")) .. (claimant ~= "" and (" " .. claimant) or "")
             stamp_field(lines, best, "Claimed", value)
             local ok, werr = write_lines(file, lines, nl)
             if not ok then return nil, nil, nil, werr end
         end
-        return best, handles, warnings, nil, claimed_skipped
+        return best, handles, warnings, nil, claimed_skipped, ready_list
     end)
 end
 
@@ -1235,7 +1249,7 @@ end
 local USAGE = {
     list = "Usage: tm list [--pending|--all] [--claimed|--unclaimed] [--not TAG]... [TAG...] [--tasks-dir DIR] [file...]   (TAG: +project or @context)",
     tree = "Usage: tm tree [--pending|--all] [--ascii] [--why ID] [--not TAG]... [TAG...] [--tasks-dir DIR] [file...]   (TAG: +project or @context)",
-    next = "Usage: tm next [--claim [--as NAME]] [--not TAG]... [TAG...] [--file FILE] [--tasks-dir DIR]   (TAG: +project or @context)",
+    next = "Usage: tm next [--all | --claim [--as NAME]] [--not TAG]... [TAG...] [--file FILE] [--tasks-dir DIR]   (TAG: +project or @context)",
     id   = "Usage: tm id [--tasks-dir DIR] [file...]",
     done = "Usage: tm done [options] [--] <handle-or-pattern>   (options: --git [REV], --file FILE, --tasks-dir DIR)",
     claim = "Usage: tm claim [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
@@ -1400,13 +1414,20 @@ function M.run(subcmd, args)
         if #positionals > 0 then
             tmio.die("Unexpected argument: " .. positionals[1] .. " (a tag starts with + or @)\n" .. USAGE.next)
         end
-        local task, handles, warnings, err, claimed_skipped = M.next({
+        if filter == "all" and opts.claim then
+            tmio.die("--all cannot be used with --claim\n" .. USAGE.next)
+        end
+        local task, handles, warnings, err, claimed_skipped, ready_list = M.next({
             file = opts.file, tasks_dir = opts.tasks_dir, tags = tags, not_tags = not_tags,
-            claim = opts.claim, as = opts.as,
+            claim = opts.claim, as = opts.as, all = (filter == "all"),
         })
         if err then tmio.die(err) end
         for _, w in ipairs(warnings) do io.stderr:write("tm: " .. w .. "\n") end
-        if task then
+        if filter == "all" and ready_list and #ready_list > 0 then
+            for _, t in ipairs(ready_list) do
+                print(string.format("[%s] %s", handles[t], t.summary))
+            end
+        elseif task then
             print(string.format("[%s] %s", handles[task], task.summary))
             if not opts.claim then
                 -- On stderr, so a script reading stdout sees only the task.

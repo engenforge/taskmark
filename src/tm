@@ -71,7 +71,8 @@ Commands:
              completed and archived tasks)
   tree       Display a dependency forest showing independent chains of work
   next       Show the task to start: the first unclaimed pending one with no
-             unmet dependency (--claim selects and claims it in one step)
+             unmet dependency (--all lists every ready task; --claim selects
+             and claims one in a single step)
   add        Safely add a task under the target heading, stamped with a new
              identifier (id:k7q2x)
   id         Stamp an identifier on every pending task that lacks one

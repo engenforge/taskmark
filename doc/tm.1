@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tm" "1" "2026\-11\-17"
+.TH "tm" "1" "2026\-12\-12"
 .PP
 .SH NAME
 tm \- universal taskmark utility
@@ -81,12 +81,14 @@ the given files and then in every task file.\& Accepts the same
 tag filters and file arguments as \fBlist\fR.\&
 .PP
 .RE
-\fBnext\fR [\-\-claim [\-\-as \fINAME\fR]] [\-\-not \fITAG\fR].\&.\&.\& [\fITAG\fR.\&.\&.\&] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
+\fBnext\fR [\-\-all | \-\-claim [\-\-as \fINAME\fR]] [\-\-not \fITAG\fR].\&.\&.\& [\fITAG\fR.\&.\&.\&] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
 .RS 4
 Print the task to start, in the format of \fBlist\fR: among the unclaimed
 pending tasks of \fIactive.\&tm.\&md\fR (or \fB\-\-file\fR) that match the tag
 filters and have no unmet dependency, the one with the highest priority
-flag, or the first in file order when none is flagged.\& A dependency (see
+flag, or the first in file order when none is flagged.\& With \fB\-\-all\fR,
+print every ready task, one line each, in that same order; cannot be
+combined with \fB\-\-claim\fR.\& A dependency (see
 TASK IDENTIFIERS) is met once the task it names is completed, in any
 task file.\& A dependency naming no task counts as unmet and is reported
 on standard error.\& With \fB\-\-claim\fR, selects and stamps `Claimed` in one
