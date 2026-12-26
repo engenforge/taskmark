@@ -10,9 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `tm next --all` lists every ready task, one line each in the order `tm next` would offer them (priority flag first, then position). Cannot be combined with `--claim`.
+- `tm tag <handle> [+TAG|@TAG]... [--remove TAG]...` adds or removes `+project`/`@context` tags on a task's own line under `.tm.lock`, matching whole tokens outside inline code spans and refusing the write if the task would stop validating.
 - `tm search <text> [--all] [TAG...] [file...]` lists the tasks whose line or payload contains the text (literal, case-insensitive), with the file and line of each match, so a task is found without reading or grepping the task files.
 - `tm next` without `--claim` reminds the caller on standard error to claim the task before starting, since parallel sessions only stay apart when every session claims.
 - `tm tree [--pending|--all] [--ascii] [--not TAG]... [TAG...]` displays a top-down dependency forest (blocker to unblocked) with handles shown without brackets, separating independent chains of work and flagging `(ready)` / `(claimed: VALUE)` state, diamond cross-references, cycles, and external or unknown blockers.
+
+### Changed
+- `tm release` now checks the caller's name (from `--as`, `$TM_CLAIMANT`, or the Git branch) against the `Claimed` field and exits 1 without modifying the file when another session holds the claim. A script that releases a claim made under another name now needs `--as <holder>` or `--force`. Claims without a name can still be released by anyone; two sessions on the same branch that name nothing look like one session.
+- **Specification (SPEC-TASKMARK-06, §4.4.2 & §5.1.1):** clarified that a `Claimed` field's claimant never affects selection, and that a tool may compare it only to refuse dropping a claim made under another name (unnamed claims can be dropped by anyone). Notes that two sessions on the same Git branch that name nothing look like one session. Grammar and validator rules are unchanged.
 
 ### Fixed
 - `tm id`, `tm add`, `tm tree` and the dependency lookup of `tm next` no longer count a task file twice when it is named by a different path than the configured one (`tm id active.tm.md` inside a mounted `.tasks/`), which reported every identifier as carried by two tasks.

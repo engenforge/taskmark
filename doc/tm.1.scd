@@ -126,7 +126,9 @@ the current working directory (the layout described by the spec).
 	(or *--file*) under `.tm.lock`. Works out the caller's name as *claim*
 	does and refuses with exit status 1 if another session holds the claim
 	unless *--force* is given. A claim with no name recorded can be
-	released by anyone. Exits 1 if the task is not claimed.
+	released by anyone. Because the name comes from *--as*, *$TM_CLAIMANT*,
+	or the Git branch, two sessions on the same branch that name nothing
+	look like one session. Exits 1 if the task is not claimed.
 
 *done* _<hash-or-pattern>_ [--git [_REV_]] [--file _FILE_] [--tasks-dir _DIR_]
 	Find a pending task in _active.tm.md_ (or *--file*) by handle or

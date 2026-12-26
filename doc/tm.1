@@ -152,7 +152,9 @@ the task line by the removal) from a pending task in \fIactive.\&tm.\&md\fR
 (or \fB\-\-file\fR) under `.\&tm.\&lock`.\& Works out the caller'\&s name as \fBclaim\fR
 does and refuses with exit status 1 if another session holds the claim
 unless \fB\-\-force\fR is given.\& A claim with no name recorded can be
-released by anyone.\& Exits 1 if the task is not claimed.\&
+released by anyone.\& Because the name comes from \fB\-\-as\fR, \fB$TM_CLAIMANT\fR,
+or the Git branch, two sessions on the same branch that name nothing
+look like one session.\& Exits 1 if the task is not claimed.\&
 .PP
 .RE
 \fBdone\fR \fI<hash\-or\-pattern>\fR [\-\-git [\fIREV\fR]] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
