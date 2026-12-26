@@ -1,6 +1,6 @@
 # Taskmark (`tm`)
 
-**Taskmark** is a deterministic, multi-line, plain-text task specification (**SPEC-TASKMARK-06**) and CLI utility (`tm`) designed to work with any text editor and automated parsing tools.
+**Taskmark** is a deterministic, multi-line, plain-text task specification (**SPEC-TASKMARK-07**) and CLI utility (`tm`) designed to work with any text editor and automated parsing tools.
 
 It replaces the single-line constraints of formats like `todo.txt` while maintaining strict **CommonMark** compatibility, pure Markdown documents without YAML frontmatter friction, and predictable 4-space payload indentation rules.
 
@@ -9,7 +9,7 @@ It replaces the single-line constraints of formats like `todo.txt` while maintai
 ## Table of Contents
 
 - [Features](#features)
-- [Specification Summary (SPEC-TASKMARK-06)](#specification-summary-spec-taskmark-06)
+- [Specification Summary (SPEC-TASKMARK-07)](#specification-summary-spec-taskmark-07)
   - [Directory Architecture](#directory-architecture)
   - [Pure CommonMark Structure](#pure-commonmark-structure)
   - [Task & Context Indentation](#task--context-indentation)
@@ -41,7 +41,7 @@ It replaces the single-line constraints of formats like `todo.txt` while maintai
 
 ---
 
-## Specification Summary (SPEC-TASKMARK-06)
+## Specification Summary (SPEC-TASKMARK-07)
 
 Read the full specification at [`doc/taskmark_spec.md`](doc/taskmark_spec.md).
 
@@ -159,13 +159,13 @@ The `tm` CLI provides utilities to manage and validate Taskmark documents.
 | `tm init [--orphan [BRANCH]]` | Bootstrap taskmark folder and starter files (with `--orphan`, initializes an isolated orphan Git branch mounted as a worktree). |
 | `tm sync [-m MSG] [-p]` | Commit modified taskmark files in the tasks directory to the orphan branch (`-p` pushes to remote). |
 | `tm list [--pending\|--all] [--claimed\|--unclaimed] [--not TAG] [TAG...]` | One line per task — its handle and summary (`[k7q2x] (A) Task text id:k7q2x`), plus `(claimed: VALUE)` for claimed pending tasks, no payloads. The handle is the task's identifier, or without one the shortest unique hash prefix of at least 4 hex digits. `--claimed` / `--unclaimed` filter pending tasks by claim; `+project` / `@context` arguments keep only tasks carrying every tag; `--not TAG` drops those carrying it. |
-| `tm tree [--pending\|--all] [--ascii] [--not TAG] [TAG...]` | Top-down dependency forest (blocker → unblocked) showing independent chains of work, with handles without brackets, `(ready)` / `(claimed: VALUE)` state, diamond cross-references, and inline notes for blockers outside the displayed set (in other files or filtered out). |
-| `tm next [--all \| --claim [--as NAME]] [--not TAG] [TAG...]` | The task to start: the first unclaimed pending task in the active file with no unmet `Depends`, flagged priorities first; filtered like `tm list`. `--all` prints every ready task, one line each, in that same order (cannot be combined with `--claim`). `--claim` selects and claims one in a single locked step; without it, a reminder to claim goes to standard error. |
+| `tm tree [--pending\|--all] [--ascii] [--not TAG] [TAG...]` | Top-down dependency forest (blocker → unblocked) showing independent chains of work, with handles without brackets, `(ready)` / `(claimed: VALUE)` / `(conflicts: id:ID)` state, diamond cross-references, and inline notes for blockers outside the displayed set (in other files or filtered out). |
+| `tm next [--all \| --claim [--as NAME]] [--not TAG] [TAG...]` | The task to start: the first unclaimed pending task in the active file with no unmet `Depends` and no `Conflicts` with a claimed task, flagged priorities first; filtered like `tm list`. `--all` prints every ready task, one line each, in that same order (cannot be combined with `--claim`). `--claim` selects and claims one in a single locked step; without it, a reminder to claim goes to standard error. |
 | `tm add <text> [-p PRI] [--section S \| --before T \| --after T]` | Add a task to an existing file, under the first heading or the named section, or directly before or after task `T`, stamped with a new identifier unless the text already carries an unused one (`id:z0114`). |
 | `tm search <text> [--all] [--not TAG] [TAG...] [file...]` | Tasks whose line or payload contains `text` (literal, case-insensitive), with the file and line of each match: active and future files by default, `--all` adds completed and archived tasks. Exits 1 when nothing matches. |
 | `tm id [file...]` | Stamp an identifier on every pending task that lacks one (default: the active and future files) and report any identifier carried by two tasks. |
 | `tm tag <handle> [+TAG\|@TAG]... [--remove TAG]...` | Add or remove `+project`/`@context` tags on the task's own line under `.tm.lock`, refusing the write if the task would stop validating. Matches whole tokens outside inline code spans; prints the resulting line and notes no-ops on standard error. |
-| `tm claim <handle\|pattern> [--as NAME] [--force]` | Claim a pending task under `.tm.lock`, stamping `> **Claimed:** YYYY-MM-DD [NAME]` (claimant from `--as`, `$TM_CLAIMANT`, or the current Git branch). `--force` replaces an existing claim. |
+| `tm claim <handle\|pattern> [--as NAME] [--force]` | Claim a pending task under `.tm.lock`, stamping `> **Claimed:** YYYY-MM-DD [NAME]` (claimant from `--as`, `$TM_CLAIMANT`, or the current Git branch). Refuses a task that is claimed or that conflicts with a claimed one; `--force` overrides both. |
 | `tm release <handle\|pattern> [--as NAME] [--force]` | Remove the `Claimed` field from a pending task under `.tm.lock`. Refuses with exit 1 if another session holds the claim unless `--force` is given; unnamed claims can be released by anyone. Because the name comes from `--as`, `$TM_CLAIMANT`, or the Git branch, two sessions on the same branch that name nothing look like one session. |
 | `tm done <handle\|pattern> [--git [REV]]` | Mark a pending task completed, remove any `Claimed` field, and stamp the local date and optionally `git:<sha>` of REV (default `HEAD`). |
 | `tm move <handle\|pattern> [--from F] [--to T] [--section S \| --before T \| --after T]` | Move a task between files or sections, or next to another task (default: `future.tm.md` to `active.tm.md`, inferred from the task or anchor when it is not there); destination written first. |
@@ -174,7 +174,7 @@ The `tm` CLI provides utilities to manage and validate Taskmark documents.
 | `tm remap OLD NEW [OLD NEW...]` | After a squash or rebase, replace citations of each old commit with its new one in every task file, the archive included. |
 | `tm sweep` | Move every completed task (with its payload) from `active.tm.md` to `completed.tm.md`, newest first per sweep, directly beneath its title. |
 | `tm archive [--max-bytes N]` | Move tasks aged out of `completed.tm.md` into `archive/<YYYY>/<YYYY-MM>.tm.md` (with `--max-bytes N` or `archive_max_bytes` capping file size). |
-| `tm validate [file...]` | Validate task file(s) against SPEC-TASKMARK-06 (defaults to the configured active file). Also prints non-fatal `[WARN]` lines: a malformed date, two fields on one line (not checked in completed tasks), an identifier carried by two tasks among the files given. Output is coloured only on a terminal, and never when `NO_COLOR` is set. |
+| `tm validate [file...]` | Validate task file(s) against SPEC-TASKMARK-07 (defaults to the configured active file). Also prints non-fatal `[WARN]` lines: a malformed date, a `Conflicts` field naming no `id:`, two fields on one line (not checked in completed tasks), an identifier carried by two tasks among the files given. Output is coloured only on a terminal, and never when `NO_COLOR` is set. |
 | `tm indent [info]` | Prefix stdin with the four-space payload indent, optionally wrapped in a fenced code block. |
 | `tm dedent [--fence]` | Remove the four-space payload indent from stdin. |
 | `tm version` | Print current version string. |
@@ -373,7 +373,7 @@ lua tests/commonmark_test.lua
 ├── Makefile              # Build, test, install, and packaging targets
 ├── VERSION               # Semantic version string (the only copy; see Cutting a Release)
 ├── doc/
-│   ├── taskmark_spec.md  # SPEC-TASKMARK-06 Specification document
+│   ├── taskmark_spec.md  # SPEC-TASKMARK-07 Specification document
 │   ├── tm.1.scd          # scdoc source for tm(1) man page
 │   └── tm.1              # Formatted roff man page
 ├── scripts/
@@ -386,7 +386,7 @@ lua tests/commonmark_test.lua
 │   ├── tmsweep.lua       # CLI runner for the sweep and archive subcommands
 │   ├── tmsweep_core.lua  # Sweep, blank-line normalization, and archive-aging logic
 │   ├── tmfilter.lua      # indent/dedent payload filters
-│   ├── tmval.lua         # SPEC-TASKMARK-06 validation engine (rules V3-V13)
+│   ├── tmval.lua         # SPEC-TASKMARK-07 validation engine (rules V3-V13)
 │   └── tmconfig.lua      # .taskmarkrc / global-config / --tasks-dir path resolution (§9)
 ├── tests/
 │   ├── fixtures/         # Pass/fail Markdown test fixtures for the validator

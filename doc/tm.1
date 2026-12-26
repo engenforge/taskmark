@@ -14,7 +14,7 @@ tm \- universal taskmark utility
 \fBtm\fR <command> [options]
 .PP
 .SH DESCRIPTION
-\fBtm\fR is the command\-line interface for SPEC\-TASKMARK\-06 taskmark files.\& It
+\fBtm\fR is the command\-line interface for SPEC\-TASKMARK\-07 taskmark files.\& It
 provides subcommands for atomic task mutations, compact task listings
 addressed by task identifier, sweeping completed tasks between task documents in
 strict reverse chronological order, archiving aged\-out sections, validating
@@ -68,7 +68,8 @@ missing file is an error.\&
 Display a top\-down dependency forest (blocker to unblocked) for the
 active task document or the given files, showing handles without
 brackets.\& Each root is an independent chain of work.\& Ready tasks are
-marked `(ready)`, claimed tasks `(claimed: VALUE)`, and completed tasks
+marked `(ready)`, claimed tasks `(claimed: VALUE)`, tasks that
+conflict with a claimed one `(conflicts: id:ID)`, and completed tasks
 (with \fB\-\-all\fR) `[x]`.\& Diamond dependencies expand once and
 show `(also needs: .\&.\&.\&)` on the first branch and `(see above)` on later
 ones; blockers outside the displayed set (in other files or excluded
@@ -86,9 +87,12 @@ tag filters and file arguments as \fBlist\fR.\&
 Print the task to start, in the format of \fBlist\fR: among the unclaimed
 pending tasks of \fIactive.\&tm.\&md\fR (or \fB\-\-file\fR) that match the tag
 filters and have no unmet dependency, the one with the highest priority
-flag, or the first in file order when none is flagged.\& With \fB\-\-all\fR,
+flag, or the first in file order when none is flagged.\& A task that
+conflicts with a claimed one (see TASK IDENTIFIERS) is passed over, and
+the reason goes to standard error.\& With \fB\-\-all\fR,
 print every ready task, one line each, in that same order; cannot be
-combined with \fB\-\-claim\fR.\& A dependency (see
+combined with \fB\-\-claim\fR.\& Two tasks listed by \fB\-\-all\fR may conflict with
+each other: claiming one withdraws the other.\& A dependency (see
 TASK IDENTIFIERS) is met once the task it names is completed, in any
 task file.\& A dependency naming no task counts as unmet and is reported
 on standard error.\& With \fB\-\-claim\fR, selects and stamps `Claimed` in one
@@ -142,7 +146,8 @@ into the leading run of its labeled fields under `.\&tm.\&lock`.\& The
 claimant defaults to \fB$TM_CLAIMANT\fR, then the current Git branch of
 the working directory, or is omitted outside a Git repository.\& Refuses
 with exit status 1 if the task is already claimed unless \fB\-\-force\fR is
-given, which replaces the field in place.\&
+given, which replaces the field in place.\& Also refuses, unless
+\fB\-\-force\fR is given, a task that conflicts with a claimed one.\&
 .PP
 .RE
 \fBrelease\fR \fI<hash\-or\-pattern>\fR [\-\-as \fINAME\fR] [\-\-force] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
@@ -247,7 +252,7 @@ remapping.\&
 .RE
 \fBvalidate\fR [\-\-fix] [\-\-strict] [file.\&.\&.\&]
 .RS 4
-Validate taskmark file(s) for SPEC\-TASKMARK\-06 compliance.\& If no \fIfile\fR
+Validate taskmark file(s) for SPEC\-TASKMARK\-07 compliance.\& If no \fIfile\fR
 is given, defaults to the configured active file.\& If \fB\-\-fix\fR is given,
 automatically repairs common formatting errors (over\-indented bullet
 continuations and sub\-lists, wrapped labeled fields, missing blank lines
@@ -269,7 +274,8 @@ that never change the exit status (unless \fB\-\-strict\fR is given): a
 \fBCreated\fR, \fBDue\fR, \fBCompleted\fR, or \fBClaimed\fR field whose value is not
 the registered date format; a second \fBClaimed\fR field on one task;
 a `**Key:**` inside a field'\&s value, which is read as text and is
-usually a second field written on the same line; a continuation line
+usually a second field written on the same line; a \fBConflicts\fR field
+naming no `id:` identifier; a continuation line
 starting with a multi\-word `**Key name:**` on a pending task,
 which is read as part of the field above it (beneath \fBDepends\fR, any
 identifier on it becomes a dependency); a pending task depending on one still pending in
@@ -414,7 +420,7 @@ in one step under `.\&tm.\&lock`.\&
 \fB\-\-force\fR
 .RS 4
 With \fBclaim\fR: replace an existing `Claimed` field in place instead of
-refusing.\& With \fBrelease\fR: drop another session'\&s claim.\&
+refusing, or claim a task that conflicts with a claimed one.\& With \fBrelease\fR: drop another session'\&s claim.\&
 .PP
 .RE
 \fB\-\-max\-bytes\fR \fIN\fR
@@ -489,6 +495,19 @@ A task names the tasks that must be completed before it can start in a
     > **Depends:** id:m3x8a
 .fi
 .RE
+.PP
+Tasks that must not be in progress at the same time, such as two that rewrite
+the same code, are kept apart by a \fBConflicts\fR field on either of them:
+.PP
+.nf
+.RS 4
+\- [ ] +api Rework the request parser id:p4t9c
+    > **Conflicts:** id:k7q2x (both edit the parser)
+.fi
+.RE
+.PP
+While one of them is claimed, \fBnext\fR passes over the other and \fBclaim\fR refuses
+it.\& In both fields only `id:` words are read; other text is for people.\&
 .PP
 Copying a task copies its identifier.\& \fBid\fR and \fBvalidate\fR warn when two
 tasks carry the same one; give one of them a new identifier by hand.\&
@@ -593,5 +612,5 @@ resolution order.\&
 .SH SEE ALSO
 \fIdoc/taskmark_spec.\&md\fR
 .RS 4
-The SPEC\-TASKMARK\-06 specification implemented by this tool.\&
+The SPEC\-TASKMARK\-07 specification implemented by this tool.\&
 .RE

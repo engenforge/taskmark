@@ -1,15 +1,17 @@
 ---
 project: Taskmark
-spec: SPEC-TASKMARK-06
+spec: SPEC-TASKMARK-07
 author: Jason Lenz, Engenforge LLC
-date: 2026-11-16
+date: 2026-12-26
 ---
 
-# Taskmark Specification (SPEC-TASKMARK-06)
+# Taskmark Specification (SPEC-TASKMARK-07)
 
 Taskmark is a deterministic, multi-line, plain-text task format designed to work with any text editor and with automated stream-parsing tools. It takes the single-line simplicity of `todo.txt` and adds an attached block of arbitrary context beneath each task. It relies on strict structural anchors — a fixed task token, a fixed payload indent, and pure CommonMark block separation — so that conforming tools never need to build an abstract syntax tree.
 
-SPEC-TASKMARK-06 extends SPEC-TASKMARK-05 without changing its grammar or its validator rules: every SPEC-TASKMARK-05 document conforms unchanged. It registers the `Claimed` labeled field (§4.4.2) and defines task claiming and selection over claimed tasks (§5.1, §5.1.1).
+SPEC-TASKMARK-07 extends SPEC-TASKMARK-06 without changing its grammar or its validator rules: every SPEC-TASKMARK-06 document conforms unchanged. It registers the `Conflicts` labeled field (§4.4.2), which keeps two tasks from being in progress at the same time (§5.1).
+
+SPEC-TASKMARK-06 extended SPEC-TASKMARK-05 without changing its grammar or its validator rules: it registered the `Claimed` labeled field (§4.4.2) and defined task claiming and selection over claimed tasks (§5.1, §5.1.1).
 
 SPEC-TASKMARK-05 extended SPEC-TASKMARK-04 without changing its grammar or its validator rules: it added the optional task identifier (§4.3.3) and the `Depends` field (§4.4.2), and stated the order of work and how a session selects a task (§5.1).
 
@@ -54,7 +56,7 @@ A conforming validator MUST reject a strict-profile document for each of the fol
 | V13 | Top-level prose directly following a task line or payload line without an intervening blank line | 4.4.5 |
 | V14 | A leading frontmatter block (`---` … `---`) | 2.2 |
 
-A validator MAY emit non-fatal warnings beyond this list — an unrecognized labeled-field key, a malformed date or `Claimed` value, a second `**Key:**` inside a field's value (§4.4.2), an identifier carried by two tasks (§4.3.3) — but MUST NOT fail the document for them. Field-level conventions such as tag placement (§4.3.2) and labeled-field placement (§4.4.2) are never enforced.
+A validator MAY emit non-fatal warnings beyond this list — an unrecognized labeled-field key, a malformed date or `Claimed` value, a `Conflicts` value naming no identifier, a second `**Key:**` inside a field's value (§4.4.2), an identifier carried by two tasks (§4.3.3) — but MUST NOT fail the document for them. Field-level conventions such as tag placement (§4.3.2) and labeled-field placement (§4.4.2) are never enforced.
 
 ## 2. File Format and Structure
 
@@ -143,7 +145,7 @@ priority := "(" [A-Z] ") "
 * **Completed token:** `^- \[x\] ` — identical but with a lowercase `x`. Uppercase `X` is not accepted.
 * The token is exactly six characters. Note that CommonMark sees only the leading `- ` as the list marker: `[ ]` is ordinary content that a renderer's task-list extension converts to a checkbox afterwards. The item's content column is therefore 2, which is what sets the payload indent in §4.4.1 — not the width of the token.
 
-**All machine-readable metadata on a task lives on this one line.** Tools MUST NOT scan payload lines for tags, priority flags, or a task's own identifier. The only payload content a tool reads for selection are the `Depends` and `Claimed` fields (§4.4.2): `Depends` names *other* tasks by the identifier on their own task lines, and `Claimed` marks a task already taken by a session; both are read as labeled fields, never by searching the payload's text. A payload may contain a pasted JSON body, a stack trace, or a git log excerpt; treating those as metadata would silently poison every query. Confining the searchable surface to the task line also keeps filtering stateless — a filter evaluates one line and either emits it or drops it, with nothing buffered.
+**All machine-readable metadata on a task lives on this one line.** Tools MUST NOT scan payload lines for tags, priority flags, or a task's own identifier. The only payload content a tool reads for selection are the `Depends`, `Conflicts`, and `Claimed` fields (§4.4.2): `Depends` and `Conflicts` name *other* tasks by the identifier on their own task lines, and `Claimed` marks a task already taken by a session; all are read as labeled fields, never by searching the payload's text. A payload may contain a pasted JSON body, a stack trace, or a git log excerpt; treating those as metadata would silently poison every query. Confining the searchable surface to the task line also keeps filtering stateless — a filter evaluates one line and either emits it or drops it, with nothing buffered.
 
 #### 4.3.1 Priority Flag (optional)
 
@@ -257,15 +259,18 @@ Registered keys:
 | `Created` | `YYYY-MM-DD` | when the task was first entered |
 | `Due` | `YYYY-MM-DD` | target completion date |
 | `Depends` | one or more task identifiers (`id:k7q2x`, §4.3.3), optionally with free text | tasks that must be completed before this one can start; §5.1 |
+| `Conflicts` | one or more task identifiers (`id:k7q2x`, §4.3.3), optionally with free text | tasks that must not be in progress at the same time as this one; §5.1 |
 | `Claimed` | `YYYY-MM-DD`, optionally followed by free text naming the claimant | task is currently claimed by a session; §5.1.1 |
 | `Context` | free text, one line | why the task matters |
 | `Notes` | free text, one line | working detail |
 
 **All task dates are labeled fields.** `Created`, `Due`, and `Completed` are the canonical and only forms this specification defines for the dates they name; there is no inline date syntax on the task line. One date convention, expressed one way, keeps extraction to a single pattern and keeps the task line reserved for the metadata that filtering and sorting actually use (§4.3).
 
-Additional keys are permitted; a tool that does not recognize a key MUST preserve it and MUST NOT fail on it. Only `Completed`, `Depends`, and `Claimed` carry lifecycle meaning (§5).
+Additional keys are permitted; a tool that does not recognize a key MUST preserve it and MUST NOT fail on it. Only `Completed`, `Depends`, `Conflicts`, and `Claimed` carry lifecycle meaning (§5).
 
 **Reading `Depends`.** A tool takes every `id:` word in the value as a dependency and ignores everything else, so a reason may sit beside a blocker: `> **Depends:** id:z0135 (stage1 builds the closure wrong)`. Free text is never a dependency, and "an identifier no task carries" (§5.1) means an `id:` word that names no task, never a stray word. A condition that is not a task — "a release cycle with no disagreement" — may be written there for people, but no tool checks it; a blocker that must stop selection has to be a task with an identifier.
+
+**Reading `Conflicts`.** The value is read as for `Depends`: every `id:` word names a task and everything else is ignored, so the reason may sit beside it: `> **Conflicts:** id:m3x8a (both rewrite the parser)`. A conflict is symmetric: written on either task, it holds for both, and it need not be written twice.
 
 **Reading `Claimed`.** A `Claimed` field (`> **Claimed:** 2026-11-16 stream/s1`) records that a session has taken the task. Its value begins with `YYYY-MM-DD`, optionally followed by free text naming the claimant. The claimant never affects selection; a tool MAY compare it only to refuse dropping a claim made under another name. A claim without a name can be dropped by anyone. Because a tool may take the caller's name from `--as`, `$TM_CLAIMANT`, or the Git branch, two sessions on the same branch that name nothing look like one session.
 
@@ -322,6 +327,7 @@ At the beginning of a working session, read `.tasks/active.tm.md` and choose the
 * **A priority flag is the exception.** A task with a priority flag (§4.3.1) is taken ahead of position: flagged tasks come before unflagged ones, `A` first, and position decides among tasks with the same flag.
 * **Claimed tasks.** A pending task with a `Claimed` field (§4.4.2) is passed over by selection for every session, its claimant included. A claim does not satisfy or block a `Depends`: a dependency is unmet until the task it names is `- [x]`. `Claimed` on a completed task or in `future.tm.md` means nothing.
 * **Dependencies.** A task's `Depends` field (§4.4.2) names the tasks that must be completed before it can start. A dependency is unmet until the task it names is `- [x]`, in any task file, the archive included. A reference to an identifier that no task carries is also unmet — it is most likely a typing error — and tools SHOULD report it.
+* **Conflicts.** Two tasks with neither depending on the other may still rewrite the same code. A `Conflicts` field (§4.4.2) on either one keeps them apart: while one is pending and claimed, selection passes over the other, and a tool SHOULD say which claim is in the way. Once the claim is released or its task completed, the conflict no longer applies. It sets no order between the two tasks, and only a claim in the same file as the task counts. An identifier that no task carries blocks nothing, but tools SHOULD report it. The field records the overlaps its author foresaw, so its absence does not show that two tasks are safe to run together.
 * **State the order once.** Order SHOULD NOT be restated in prose, in numbered lists, or in payload notes ("before X", "after Y"): the copies go stale and then contradict the file. `Depends` is for a hard blocker only — a task that cannot be started — not for a preferred sequence, which position already expresses.
 * **Suiting the session.** Tags (§4.3.2) narrow the choice: a session working in one context takes the first task that carries its tag (`tm next @backend`). The same mechanism covers work that is finished but awaiting review, with no third task state: the author adds `@review` to the task line and leaves the task pending; an implementing session passes over it (`tm next --not @review`), a reviewing session selects it (`tm list @review`), and the reviewer completes it. A review that finds the work incomplete sends it back the same way: the reviewer records the finding in the payload and removes `@review`, and the task rejoins the queue at its position.
 * **Headings do not gate selection.** Selection reads the whole file, so once the tasks under the first heading are done or blocked, the next one comes from the heading below. A project that wants later work held back until someone promotes it keeps that work in `future.tm.md` (§5.4), which selection never reads.
@@ -332,6 +338,7 @@ At the beginning of a working session, read `.tasks/active.tm.md` and choose the
 When parallel sessions share one task directory — such as linked Git worktrees sharing the main checkout's `.tasks/` — a session claims a task before starting work so that another session's selection passes over it.
 
 * **Atomic selection and claim.** Selecting a task and stamping its `Claimed` field MUST happen in one step under the tool's lock (`tm next --claim`). Selecting first and claiming afterward leaves a window in which two sessions read the same task and both begin work on it.
+* **Claiming a named task.** Claiming a task directly (`tm claim`) SHOULD be refused while the task conflicts with a claimed one (§5.1), unless the caller overrides it.
 * **Lifecycle of a claim.** Completing a task removes its `Claimed` field in the same write that stamps `Completed` (§5.2), so a completed record never carries a stale claim. Releasing a task (`tm release`) removes the `Claimed` field without completing it, returning it to the queue.
 * **No automatic expiry.** A claim never expires by rule: selection must not depend on the clock, and a slow task must not be silently handed to a second session. A stale claim — left by an abandoned or crashed session — is released by a person or by the session that resumes it.
 * **Limits.** A claim is visible immediately to sessions sharing one task directory on disk, and to other clones only after the task branch is committed and pushed (§10.2). It therefore does not arbitrate between independent clones. When `tm release` compares the caller's name against the `Claimed` field, the name comes from `--as`, `$TM_CLAIMANT`, or the Git branch, so two sessions on the same branch that name nothing look like one session.

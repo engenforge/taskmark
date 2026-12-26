@@ -7,7 +7,7 @@ tm - universal taskmark utility
 *tm* <command> [options]
 
 # DESCRIPTION
-*tm* is the command-line interface for SPEC-TASKMARK-06 taskmark files. It
+*tm* is the command-line interface for SPEC-TASKMARK-07 taskmark files. It
 provides subcommands for atomic task mutations, compact task listings
 addressed by task identifier, sweeping completed tasks between task documents in
 strict reverse chronological order, archiving aged-out sections, validating
@@ -54,7 +54,8 @@ the current working directory (the layout described by the spec).
 	Display a top-down dependency forest (blocker to unblocked) for the
 	active task document or the given files, showing handles without
 	brackets. Each root is an independent chain of work. Ready tasks are
-	marked `(ready)`, claimed tasks `(claimed: VALUE)`, and completed tasks
+	marked `(ready)`, claimed tasks `(claimed: VALUE)`, tasks that
+	conflict with a claimed one `(conflicts: id:ID)`, and completed tasks
 	(with *--all*) `[x]`. Diamond dependencies expand once and
 	show `(also needs: ...)` on the first branch and `(see above)` on later
 	ones; blockers outside the displayed set (in other files or excluded
@@ -70,9 +71,12 @@ the current working directory (the layout described by the spec).
 	Print the task to start, in the format of *list*: among the unclaimed
 	pending tasks of _active.tm.md_ (or *--file*) that match the tag
 	filters and have no unmet dependency, the one with the highest priority
-	flag, or the first in file order when none is flagged. With *--all*,
+	flag, or the first in file order when none is flagged. A task that
+	conflicts with a claimed one (see TASK IDENTIFIERS) is passed over, and
+	the reason goes to standard error. With *--all*,
 	print every ready task, one line each, in that same order; cannot be
-	combined with *--claim*. A dependency (see
+	combined with *--claim*. Two tasks listed by *--all* may conflict with
+	each other: claiming one withdraws the other. A dependency (see
 	TASK IDENTIFIERS) is met once the task it names is completed, in any
 	task file. A dependency naming no task counts as unmet and is reported
 	on standard error. With *--claim*, selects and stamps `Claimed` in one
@@ -118,7 +122,8 @@ the current working directory (the layout described by the spec).
 	claimant defaults to *$TM_CLAIMANT*, then the current Git branch of
 	the working directory, or is omitted outside a Git repository. Refuses
 	with exit status 1 if the task is already claimed unless *--force* is
-	given, which replaces the field in place.
+	given, which replaces the field in place. Also refuses, unless
+	*--force* is given, a task that conflicts with a claimed one.
 
 *release* _<hash-or-pattern>_ [--as _NAME_] [--force] [--file _FILE_] [--tasks-dir _DIR_]
 	Remove the `Claimed` field (and any blank line left directly beneath
@@ -203,7 +208,7 @@ the current working directory (the layout described by the spec).
 	remapping.
 
 *validate* [--fix] [--strict] [file...]
-	Validate taskmark file(s) for SPEC-TASKMARK-06 compliance. If no _file_
+	Validate taskmark file(s) for SPEC-TASKMARK-07 compliance. If no _file_
 	is given, defaults to the configured active file. If *--fix* is given,
 	automatically repairs common formatting errors (over-indented bullet
 	continuations and sub-lists, wrapped labeled fields, missing blank lines
@@ -225,7 +230,8 @@ the current working directory (the layout described by the spec).
 	*Created*, *Due*, *Completed*, or *Claimed* field whose value is not
 	the registered date format; a second *Claimed* field on one task;
 	a `\*\*Key:\*\*` inside a field's value, which is read as text and is
-	usually a second field written on the same line; a continuation line
+	usually a second field written on the same line; a *Conflicts* field
+	naming no `id:` identifier; a continuation line
 	starting with a multi-word `\*\*Key name:\*\*` on a pending task,
 	which is read as part of the field above it (beneath *Depends*, any
 	identifier on it becomes a dependency); a pending task depending on one still pending in
@@ -328,7 +334,7 @@ the current working directory (the layout described by the spec).
 
 *--force*
 	With *claim*: replace an existing `Claimed` field in place instead of
-	refusing. With *release*: drop another session's claim.
+	refusing, or claim a task that conflicts with a claimed one. With *release*: drop another session's claim.
 
 *--max-bytes* _N_
 	With *archive*: keep _completed.tm.md_ within _N_ bytes (`0` disables
@@ -386,6 +392,17 @@ A task names the tasks that must be completed before it can start in a
 - [ ] +api Add rate limiting id:k7q2x
     > **Depends:** id:m3x8a
 ```
+
+Tasks that must not be in progress at the same time, such as two that rewrite
+the same code, are kept apart by a *Conflicts* field on either of them:
+
+```
+- [ ] +api Rework the request parser id:p4t9c
+    > **Conflicts:** id:k7q2x (both edit the parser)
+```
+
+While one of them is claimed, *next* passes over the other and *claim* refuses
+it. In both fields only `id:` words are read; other text is for people.
 
 Copying a task copies its identifier. *id* and *validate* warn when two
 tasks carry the same one; give one of them a new identifier by hand.
@@ -468,4 +485,4 @@ resolution order.
 
 # SEE ALSO
 _doc/taskmark_spec.md_
-	The SPEC-TASKMARK-06 specification implemented by this tool.
+	The SPEC-TASKMARK-07 specification implemented by this tool.

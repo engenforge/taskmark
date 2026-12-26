@@ -1,6 +1,6 @@
 #!/usr/bin/env lua
 -- tmmutate.lua — task mutations and compact listings addressed by handle
--- (SPEC-TASKMARK-06 tooling).
+-- (SPEC-TASKMARK-07 tooling).
 --
 -- Subcommands:
 --   tm list [--pending|--all] [--claimed|--unclaimed] [--not TAG]... [TAG...] [--tasks-dir DIR] [file...]
@@ -281,6 +281,33 @@ local function claim_of(lines, task)
     return val
 end
 
+-- The claimed tasks each pending task conflicts with (§5.1), keyed by task:
+-- { { name = "id:aaaaa", value = <Claimed value> }, ... }, absent when none.
+-- A Conflicts field on either task of a pair holds for both.
+local function claimed_conflicts(lines, tasks, handles)
+    local claimed, cites = {}, {}
+    for _, t in ipairs(tasks) do
+        if not t.done then
+            local value = claim_of(lines, t)
+            if value then claimed[#claimed + 1] = { task = t, value = value } end
+            cites[t] = {}
+            for _, id in ipairs(tmid.conflicts(lines, t)) do cites[t][id] = true end
+        end
+    end
+    local out = {}
+    for t, cited in pairs(cites) do
+        local own_id = tmid.of(t.summary)
+        for _, c in ipairs(claimed) do
+            local id = tmid.of(c.task.summary)
+            if c.task ~= t and ((id and cited[id]) or (own_id and cites[c.task][own_id])) then
+                out[t] = out[t] or {}
+                table.insert(out[t], { name = id and (tmid.PREFIX .. id) or handles[c.task], value = c.value })
+            end
+        end
+    end
+    return out
+end
+
 -- Build an id -> "pending"|"done" map from an in-memory task list, matching
 -- tmid.statuses's rule that a pending copy wins over a completed one.
 local function statuses_from_tasks(tasks)
@@ -374,6 +401,7 @@ function M.format_tree(file_or_lines, opts)
 
     local parents, children, claimed = {}, {}, {}
     local self_dep, needs_ext, unknown_deps = {}, {}, {}
+    local conflicts = claimed_conflicts(lines, tasks, handles)
     local future_roots, future_order = {}, {}
     for _, t in ipairs(included) do
         parents[t], children[t], needs_ext[t], unknown_deps[t] = {}, {}, {}, {}
@@ -414,7 +442,7 @@ function M.format_tree(file_or_lines, opts)
     end
 
     local function is_ready(t)
-        if t.done or claimed[t] or self_dep[t] then return false end
+        if t.done or claimed[t] or self_dep[t] or conflicts[t] then return false end
         if #needs_ext[t] > 0 or #unknown_deps[t] > 0 then return false end
         for _, p in ipairs(parents[t]) do
             if not p.done then return false end
@@ -430,6 +458,11 @@ function M.format_tree(file_or_lines, opts)
             parts[#parts + 1] = "(claimed: " .. claimed[t] .. ")"
         elseif is_ready(t) then
             parts[#parts + 1] = "(ready)"
+        end
+        if conflicts[t] and not claimed[t] then
+            local names = {}
+            for _, c in ipairs(conflicts[t]) do names[#names + 1] = c.name end
+            parts[#parts + 1] = "(conflicts: " .. table.concat(names, ", ") .. ")"
         end
         if self_dep[t] then
             parts[#parts + 1] = "(cycle!)"
@@ -731,8 +764,10 @@ local function resolve_claimant(as_opt)
     return name
 end
 
--- Stamp a Claimed field on a pending task under the lock. opts: file |
--- tasks_dir, query, as, force, date (default: today, local time).
+-- Stamp a Claimed field on a pending task under the lock. Refuses a task
+-- that is claimed, or that conflicts with a claimed one, unless opts.force
+-- is set. opts: file | tasks_dir, query, as, force, date (default: today,
+-- local time).
 function M.claim(opts)
     local claimant, cerr = resolve_claimant(opts.as)
     if not claimant then return false, cerr end
@@ -763,6 +798,10 @@ function M.claim(opts)
         local existing_start, _, existing_val = tmid.field(lines, task, "Claimed")
         if existing_start and not opts.force then
             return false, "already_claimed", { task = task, handles = handles, value = existing_val }
+        end
+        local conflicts = claimed_conflicts(lines, tasks, handles)[task]
+        if conflicts and not opts.force then
+            return false, "conflicts", { task = task, handles = handles, conflicts = conflicts }
         end
 
         local value = (opts.date or os.date("%Y-%m-%d")) .. (claimant ~= "" and (" " .. claimant) or "")
@@ -1399,6 +1438,7 @@ local function select_next(lines, file, cfg, opts)
     local ready_list = {}
     local order = {}
     local claimed_skipped = 0
+    local conflicts = claimed_conflicts(lines, tasks, handles)
     for idx, t in ipairs(tasks) do
         if not t.done and has_tags(t.summary, opts.tags, opts.not_tags) then
             if claim_of(lines, t) then
@@ -1416,6 +1456,19 @@ local function select_next(lines, file, cfg, opts)
                             handles[t], tmid.PREFIX, dep, loc.path:match("([^/]+)$"))
                     end
                     if not (loc and loc.status == "done") then ready = false end
+                end
+                for _, id in ipairs(tmid.conflicts(lines, t)) do
+                    if locs[id] == nil then
+                        warnings[#warnings + 1] = string.format("[%s] conflicts with %s%s, which names no task",
+                            handles[t], tmid.PREFIX, id)
+                    end
+                end
+                if ready and conflicts[t] then
+                    ready = false
+                    for _, c in ipairs(conflicts[t]) do
+                        warnings[#warnings + 1] = string.format("[%s] conflicts with %s, which is claimed (%s); skipped",
+                            handles[t], c.name, c.value)
+                    end
                 end
                 if ready then
                     order[t] = idx
@@ -1440,8 +1493,8 @@ local function select_next(lines, file, cfg, opts)
 end
 
 -- The task to start (§5.1): among the unclaimed pending tasks of the active
--- file that match the tag filters and have no unmet dependency, the one with
--- the highest priority flag, or the first in file order when none is
+-- file that match the tag filters, have no unmet dependency, and conflict
+-- with no claimed task, the one with the highest priority flag, or the first in file order when none is
 -- flagged. A dependency is met only when the task it names is completed,
 -- in any task file. opts: file | tasks_dir, tags, not_tags, claim, as, date,
 -- all. Returns task (nil when none is ready), handles, warnings, err,
@@ -1540,6 +1593,13 @@ local function report_failure(query, reason, detail)
     elseif reason == "already_claimed" then
         tmio.die(string.format("Task is already claimed (%s): [%s] %s",
             detail.value or "", handle_of(detail.task, detail.handles), detail.task.summary))
+    elseif reason == "conflicts" then
+        local holders = {}
+        for _, c in ipairs(detail.conflicts) do
+            holders[#holders + 1] = string.format("%s (claimed: %s)", c.name, c.value)
+        end
+        tmio.die(string.format("Task conflicts with %s: [%s] %s\nWait for it to be completed or released, or claim anyway with --force.",
+            table.concat(holders, ", "), handle_of(detail.task, detail.handles), detail.task.summary))
     elseif reason == "not_claimed" then
         tmio.die(string.format("Task is not claimed: [%s] %s",
             handle_of(detail.task, detail.handles), detail.task.summary))

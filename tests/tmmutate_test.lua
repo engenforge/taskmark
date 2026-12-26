@@ -1,6 +1,6 @@
 #!/usr/bin/env lua
 -- tests/tmmutate_test.lua — unit and CLI tests for tmmutate.lua
--- (SPEC-TASKMARK-06 AI & CLI ergonomics: atomic task mutations, compact
+-- (SPEC-TASKMARK-07 AI & CLI ergonomics: atomic task mutations, compact
 -- listings, and ephemeral hashes).
 
 -- Run hermetically (see tests/tmsync_test.lua): the --git cases make
@@ -2224,6 +2224,91 @@ do
     out, code = tm_in(tmp, "done don01", "TM_CLAIMANT=bob")
     check("release-owner", "tm done clears claim regardless of holder",
         code == 0 and not read(active):find("**Claimed:**", 1, true), out)
+
+    cleanup_dir(tmp)
+end
+
+-- ── Conflicts: tasks that must not be in progress together ───────────────
+
+do
+    local tmp = make_temp_dir()
+    local active = tmp .. "/.tasks/active.tm.md"
+    local function tm_in(dir, cmd)
+        local p = io.popen(string.format("cd %s && TM_CLAIMANT= lua %s %s 2>&1; echo __CODE__$?",
+            tmio.shell_quote(dir), tmio.shell_quote(tm_abs), cmd))
+        local out = p:read("*a")
+        p:close()
+        return out:gsub("__CODE__%d+%s*$", ""), tonumber(out:match("__CODE__(%d+)%s*$"))
+    end
+    tmio.mkdir_p(tmp .. "/.tasks")
+    write(tmp .. "/.tasks/future.tm.md", "# Planned Work\n\n- [ ] Later id:fffff\n    > **Claimed:** 2026-12-26 s9\n")
+    write(tmp .. "/.tasks/completed.tm.md", "# Completed Archive\n")
+
+    local ON_B = "# S\n\n- [ ] Task A id:aaaaa\n\n- [ ] Task B id:bbbbb\n    > **Conflicts:** id:aaaaa (both rewrite the parser)\n"
+    local ON_A = "# S\n\n- [ ] Task A id:aaaaa\n    > **Conflicts:** id:bbbbb\n\n- [ ] Task B id:bbbbb\n"
+
+    for _, case in ipairs({ { "the ready task", ON_B }, { "the claimed task", ON_A } }) do
+        local where, body = case[1], case[2]
+        write(active, body)
+        local out, code = tm_in(tmp, "next")
+        check("conflicts", "nothing claimed, field on " .. where .. ": A is offered",
+            code == 0 and out:find("[aaaaa] Task A", 1, true) == 1, out)
+        tm_in(tmp, "claim aaaaa --as s1")
+        out, code = tm_in(tmp, "next")
+        check("conflicts", "A claimed, field on " .. where .. ": B is skipped and the reason given",
+            code == 0 and not out:find("[bbbbb] Task B", 1, true)
+                and out:find("tm: [bbbbb] conflicts with id:aaaaa, which is claimed (", 1, true) ~= nil
+                and out:find("no task is ready", 1, true) ~= nil, out)
+        out = tm_in(tmp, "next --all")
+        check("conflicts", "next --all leaves B out, field on " .. where, not out:find("[bbbbb] Task B", 1, true), out)
+        local before = read(active)
+        out = tm_in(tmp, "next --claim --as s2")
+        check("conflicts", "next --claim does not claim B, field on " .. where,
+            not out:find("[bbbbb] Task B", 1, true) and read(active) == before, out)
+        out, code = tm_in(tmp, "claim bbbbb --as s2")
+        check("conflicts", "claim B is refused naming A, field on " .. where,
+            code == 1 and out:find("id:aaaaa", 1, true) ~= nil and out:find("--force", 1, true) ~= nil
+                and read(active) == before, out)
+        out = tm_in(tmp, "tree")
+        check("conflicts", "tree shows the conflict instead of (ready), field on " .. where,
+            out:find("bbbbb (conflicts: id:aaaaa) Task B", 1, true) ~= nil, out)
+        tm_in(tmp, "release aaaaa --as s1")
+        out = tm_in(tmp, "next --all")
+        check("conflicts", "B is ready again once A is released, field on " .. where,
+            out:find("[bbbbb] Task B", 1, true) ~= nil, out)
+        tm_in(tmp, "claim aaaaa --as s1")
+        tm_in(tmp, "done aaaaa")
+        out = tm_in(tmp, "next")
+        check("conflicts", "B is offered once A is done, field on " .. where,
+            out:find("[bbbbb] Task B", 1, true) == 1, out)
+    end
+
+    write(active, ON_B)
+    tm_in(tmp, "claim aaaaa --as s1")
+    local out, code = tm_in(tmp, "claim bbbbb --as s2 --force")
+    check("conflicts", "claim --force claims B anyway",
+        code == 0 and select(2, read(active):gsub("%*%*Claimed:%*%*", "")) == 2, out)
+
+    write(active, "# S\n\n- [ ] Task A id:aaaaa\n    > **Claimed:** 2026-12-26 s1\n\n"
+        .. "- [ ] Task B id:bbbbb\n    > **Conflicts:** id:aaaaa\n\n- [ ] Task C id:ccccc\n")
+    out = tm_in(tmp, "next")
+    check("conflicts", "the next task without a conflict is offered", out:find("[ccccc] Task C", 1, true) ~= nil, out)
+
+    write(active, "# S\n\n- [ ] Task B id:bbbbb\n    > **Conflicts:** id:zzzzz, id:bbbbb, id:fffff\n")
+    out = tm_in(tmp, "next")
+    check("conflicts", "an unknown identifier, the task itself, and a claim in future.tm.md never block; the first is reported",
+        out:find("[bbbbb] Task B", 1, true) ~= nil and out:find("id:zzzzz, which names no task", 1, true) ~= nil
+            and not out:find("id:fffff", 1, true), out)
+
+    -- Two concurrent claims of a conflicting pair: never both.
+    local both = 0
+    for _ = 1, 5 do
+        write(active, ON_B)
+        os.execute(string.format("cd %s && for i in 1 2; do lua %s next --claim --as w$i >/dev/null 2>&1 & done; wait",
+            tmio.shell_quote(tmp), tmio.shell_quote(tm_abs)))
+        if select(2, read(active):gsub("%*%*Claimed:%*%*", "")) ~= 1 then both = both + 1 end
+    end
+    check("conflicts", "two concurrent next --claim runs claim exactly one of the pair", both == 0, both)
 
     cleanup_dir(tmp)
 end

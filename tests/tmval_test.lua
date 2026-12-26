@@ -63,6 +63,17 @@ do
     check("warn", "Completed with trailing text", has(w, 2, "Completed"))
 end
 
+-- ── Warnings: Conflicts without an identifier ─────────────────────────────
+
+do
+    local w = warnings_of("- [ ] Task\n    > **Notes:** n\n    > **Conflicts:** k7q2x, both edit the parser\n")
+    check("warn", "Conflicts naming a bare identifier", #w == 1 and has(w, 3, "id:<id>"), w[1] and w[1].msg)
+    w = warnings_of("- [ ] Task\n    > **Conflicts:** both edit the parser:\n    > id:k7q2x\n")
+    check("warn", "Conflicts with an identifier on a continuation line raises nothing", #w == 0, w[1] and w[1].msg)
+    w = warnings_of("- [x] Task\n    > **Conflicts:** k7q2x\n")
+    check("warn", "Conflicts on a completed task is a record", #w == 0, w[1] and w[1].msg)
+end
+
 -- ── Warnings: a second field written on the same line ─────────────────────
 
 do
@@ -176,7 +187,7 @@ do
 
     local out, code = validate("clean.tm.md")
     check("cli", "no escape sequences when stdout is a pipe",
-        code == 0 and out == "[PASS] clean.tm.md conforms to SPEC-TASKMARK-06.\n", out)
+        code == 0 and out == "[PASS] clean.tm.md conforms to SPEC-TASKMARK-07.\n", out)
     out, code = validate("bad.tm.md")
     check("cli", "failures are plain text too", code == 1 and not out:find("\27", 1, true) and out:find("[FAIL] Line 4: V7:", 1, true) ~= nil, out)
 

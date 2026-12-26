@@ -1,6 +1,6 @@
 #!/usr/bin/env lua
--- tmid.lua — SPEC-TASKMARK-06 §4.3.3 task identifiers (`id:k7q2x` on the
--- task line) and the `Depends` field that cites them (§4.4.2).
+-- tmid.lua — SPEC-TASKMARK-07 §4.3.3 task identifiers (`id:k7q2x` on the
+-- task line) and the `Depends` and `Conflicts` fields that cite them (§4.4.2).
 --
 -- An identifier is drawn at random and checked against every task file, so
 -- allocation needs no counter and no index: nothing to go stale or to
@@ -277,15 +277,19 @@ function M.field(lines, task, name)
     return first.start_line, first.end_line, first.value
 end
 
--- The identifiers every `Depends` field on a task cites (§4.4.2), read from
--- the whole payload outside fenced code, continuation lines included.
-function M.depends(lines, task)
+-- The identifiers every field named `name` on a task cites (§4.4.2), read
+-- from the whole payload outside fenced code, continuation lines included.
+local function cited(lines, task, name)
     local out = {}
-    for _, f in ipairs(M.fields(lines, task, "Depends")) do
+    for _, f in ipairs(M.fields(lines, task, name)) do
         for _, id in ipairs(M.refs(f.value)) do out[#out + 1] = id end
     end
     return out
 end
+
+function M.depends(lines, task) return cited(lines, task, "Depends") end
+
+function M.conflicts(lines, task) return cited(lines, task, "Conflicts") end
 
 -- Provenance of every identifier cited by a task's `Depends` fields:
 -- { id, line, start_line, continuation, text }.
