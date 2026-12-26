@@ -1369,9 +1369,9 @@ do
     out, code = tm_in(tmp, "release aaaaa")
     check("release", "release on no-payload task succeeds",
         code == 0 and out:find("Released: [aaaaa] No payload task id:aaaaa", 1, true) ~= nil, out)
-    out, code = tm_in(tmp, "release bbbbb")
+    out, code = tm_in(tmp, "release bbbbb --as worker-2")
     check("release", "release on field-run task succeeds", code == 0, out)
-    out, code = tm_in(tmp, "release ccccc")
+    out, code = tm_in(tmp, "release ccccc", "TM_CLAIMANT=env-agent")
     check("release", "release on freeform-only task succeeds", code == 0, out)
     check("release", "releasing all three restores file byte-for-byte", read(active) == DOC, read(active))
 
@@ -1496,7 +1496,7 @@ do
             and out3:find("tm list", 1, true) ~= nil, out3)
 
     -- 4. tm next after tm release returns the task again
-    local _, rel_code = tm_in(tmp, "release aaaaa")
+    local _, rel_code = tm_in(tmp, "release aaaaa --as s1")
     check("next-claim", "release succeeds", rel_code == 0)
     out, code = tm_in(tmp, "next")
     check("next-claim", "tm next after tm release returns the released task",
@@ -1585,7 +1585,7 @@ do
         "    > **Claimed:** 2026-11-16 s2",
         "",
     }, "\n"))
-    out, code = tm_in(tmp, "release aaaaa")
+    out, code = tm_in(tmp, "release aaaaa --as s1")
     local after_rel = read(active):match("Double claimed release.-Double claimed done") or ""
     check("release", "release removes all Claimed fields when duplicated",
         code == 0 and not after_rel:find("**Claimed:**", 1, true)
@@ -2167,6 +2167,63 @@ do
         content:find("- [ ] First task +one id:par01\n", 1, true) ~= nil
             and content:find("- [ ] Second task +two id:par02\n", 1, true) ~= nil,
         content)
+
+    cleanup_dir(tmp)
+end
+
+-- ── tm release ownership check (j63s7) ────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    local active = tmp .. "/.tasks/active.tm.md"
+    local function reset(body)
+        os.execute("mkdir -p " .. tmio.shell_quote(tmp .. "/.tasks"))
+        write(active, body)
+    end
+
+    -- C1: releasing one's own claim works as before
+    reset("# Current Sprint\n\n- [ ] Owned task id:own01\n")
+    local _, c1 = tm_in(tmp, "claim own01 --as alice")
+    local out, code = tm_in(tmp, "release own01 --as alice")
+    check("release-owner", "C1: releasing one's own claim succeeds",
+        c1 == 0 and code == 0 and out:find("Released: [own01]", 1, true) ~= nil
+            and not read(active):find("**Claimed:**", 1, true), out)
+
+    -- C2: releasing another's claim exits 1, names holder and date, leaves file byte-identical
+    reset("# Current Sprint\n\n- [ ] Held task id:hld01\n    > **Claimed:** 2026-12-23 alice\n")
+    local before = read(active)
+    out, code = tm_in(tmp, "release hld01 --as bob")
+    check("release-owner", "C2: releasing another's claim exits 1, names holder and date, leaves file unchanged",
+        code == 1
+            and out:find("alice", 1, true) ~= nil
+            and out:find("2026-12-23", 1, true) ~= nil
+            and read(active) == before,
+        out)
+
+    -- C3: --force releases it, and --as <holder> releases it too
+    out, code = tm_in(tmp, "release hld01 --as bob --force")
+    check("release-owner", "C3: --force releases another's claim",
+        code == 0 and out:find("Released: [hld01]", 1, true) ~= nil
+            and not read(active):find("**Claimed:**", 1, true), out)
+
+    reset("# Current Sprint\n\n- [ ] Held task id:hld01\n    > **Claimed:** 2026-12-23 alice\n")
+    out, code = tm_in(tmp, "release hld01 --as alice")
+    check("release-owner", "C3: --as <holder> releases the claim",
+        code == 0 and out:find("Released: [hld01]", 1, true) ~= nil
+            and not read(active):find("**Claimed:**", 1, true), out)
+
+    -- C4: a claim with no name recorded can be released by anyone
+    reset("# Current Sprint\n\n- [ ] Unnamed claim id:unn01\n    > **Claimed:** 2026-12-23\n")
+    out, code = tm_in(tmp, "release unn01 --as anyone")
+    check("release-owner", "C4: claim without a name can be released by anyone",
+        code == 0 and out:find("Released: [unn01]", 1, true) ~= nil
+            and not read(active):find("**Claimed:**", 1, true), out)
+
+    -- tm done keeps its behaviour: clears the claim whoever holds it
+    reset("# Current Sprint\n\n- [ ] Done task id:don01\n    > **Claimed:** 2026-12-23 alice\n")
+    out, code = tm_in(tmp, "done don01", "TM_CLAIMANT=bob")
+    check("release-owner", "tm done clears claim regardless of holder",
+        code == 0 and not read(active):find("**Claimed:**", 1, true), out)
 
     cleanup_dir(tmp)
 end

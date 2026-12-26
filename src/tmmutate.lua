@@ -775,8 +775,17 @@ function M.claim(opts)
 end
 
 -- Remove a Claimed field from a pending task under the lock. opts: file |
--- tasks_dir, query.
+-- tasks_dir, query, as, force. Refuses to drop another session's claim
+-- unless opts.force is set; a claim with no holder name can be released by
+-- anyone.
 function M.release(opts)
+    local claimant
+    if not opts.force then
+        local cerr
+        claimant, cerr = resolve_claimant(opts.as)
+        if not claimant then return false, cerr end
+    end
+
     local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
     local file = opts.file or cfg.active_path
 
@@ -800,9 +809,19 @@ function M.release(opts)
             return false, err, { candidates = candidates, handles = handles }
         end
 
-        if not remove_field(lines, task, "Claimed") then
+        local existing_start, _, existing_val = tmid.field(lines, task, "Claimed")
+        if not existing_start then
             return false, "not_claimed", { task = task, handles = handles }
         end
+        if not opts.force then
+            local holder = existing_val:match("^%d%d%d%d%-%d%d%-%d%d%s+(.+)$")
+            holder = holder and holder:match("^(.-)%s*$")
+            if holder and holder ~= "" and holder ~= claimant then
+                return false, "already_claimed", { task = task, handles = handles, value = existing_val }
+            end
+        end
+
+        remove_field(lines, task, "Claimed")
 
         local ok, werr = write_lines(file, lines, nl)
         if not ok then return false, werr end
@@ -1474,7 +1493,7 @@ local USAGE = {
            "  Add or remove +project/@context tags on the task's own line under the directory lock.",
     done = "Usage: tm done [options] [--] <handle-or-pattern>   (options: --git [REV], --file FILE, --tasks-dir DIR)",
     claim = "Usage: tm claim [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
-    release = "Usage: tm release [options] [--] <handle-or-pattern>   (options: --file FILE, --tasks-dir DIR)",
+    release = "Usage: tm release [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
     move = "Usage: tm move [options] [--] <handle-or-pattern>   (options: --from FILE, --to FILE, --section SECTION | --before TASK | --after TASK, --tasks-dir DIR)",
     payload = "Usage: tm payload [options] [--] <handle-or-pattern>   (options: --append | --replace, --file FILE, --tasks-dir DIR)\n" ..
            "  Prints the task's payload without its four-space indent. --append adds standard input beneath it,\n" ..
@@ -1587,7 +1606,7 @@ function M.run(subcmd, args)
             if opts.mode then tmio.die("give --append or --replace, not both\n" .. USAGE.payload) end
             opts.mode = a:sub(3)
         elseif a == "--force" then
-            if subcmd ~= "claim" then tmio.die("--force applies only to tm claim\n" .. USAGE[subcmd]) end
+            if subcmd ~= "claim" and subcmd ~= "release" then tmio.die("--force applies only to tm claim and tm release\n" .. USAGE[subcmd]) end
             opts.force = true
         elseif a == "--claim" then
             if subcmd ~= "next" then tmio.die("--claim applies only to tm next\n" .. USAGE[subcmd]) end
@@ -1617,8 +1636,8 @@ function M.run(subcmd, args)
     if git_flag and subcmd ~= "done" then
         tmio.die("--git applies only to tm done\n" .. USAGE[subcmd])
     end
-    if opts.as ~= nil and subcmd ~= "claim" and subcmd ~= "next" then
-        tmio.die("--as applies only to tm claim and tm next\n" .. USAGE[subcmd])
+    if opts.as ~= nil and subcmd ~= "claim" and subcmd ~= "next" and subcmd ~= "release" then
+        tmio.die("--as applies only to tm claim, tm next, and tm release\n" .. USAGE[subcmd])
     end
     if opts.as ~= nil and subcmd == "next" and not opts.claim then
         tmio.die("--as requires --claim with tm next\n" .. USAGE.next)
@@ -1834,7 +1853,7 @@ function M.run(subcmd, args)
 
     if subcmd == "release" then
         local ok, res, detail = M.release({
-            file = opts.file, tasks_dir = opts.tasks_dir, query = query,
+            file = opts.file, tasks_dir = opts.tasks_dir, query = query, as = opts.as, force = opts.force,
         })
         if not ok then report_failure(query, res, detail) end
         print(string.format("Released: [%s] %s", handle_of(res, detail), res.summary))

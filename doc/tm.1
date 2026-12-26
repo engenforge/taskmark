@@ -145,12 +145,14 @@ with exit status 1 if the task is already claimed unless \fB\-\-force\fR is
 given, which replaces the field in place.\&
 .PP
 .RE
-\fBrelease\fR \fI<hash\-or\-pattern>\fR [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
+\fBrelease\fR \fI<hash\-or\-pattern>\fR [\-\-as \fINAME\fR] [\-\-force] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
 .RS 4
 Remove the `Claimed` field (and any blank line left directly beneath
 the task line by the removal) from a pending task in \fIactive.\&tm.\&md\fR
-(or \fB\-\-file\fR) under `.\&tm.\&lock`.\& Does not check who claimed it.\& Exits
-1 if the task is not claimed.\&
+(or \fB\-\-file\fR) under `.\&tm.\&lock`.\& Works out the caller'\&s name as \fBclaim\fR
+does and refuses with exit status 1 if another session holds the claim
+unless \fB\-\-force\fR is given.\& A claim with no name recorded can be
+released by anyone.\& Exits 1 if the task is not claimed.\&
 .PP
 .RE
 \fBdone\fR \fI<hash\-or\-pattern>\fR [\-\-git [\fIREV\fR]] [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
@@ -396,8 +398,8 @@ both work; `\-\-git=`\fIREV\fR is always unambiguous.\&
 .RE
 \fB\-\-as\fR \fINAME\fR
 .RS 4
-With \fBclaim\fR and \fBnext \-\-claim\fR: record \fINAME\fR as the claimant in
-the `Claimed` field (`> \fB\fRClaimed:\fB\fR YYYY\-MM\-DD NAME`), overriding
+With \fBclaim\fR, \fBnext \-\-claim\fR, and \fBrelease\fR: identify the caller as
+\fINAME\fR in the `Claimed` field (`> \fB\fRClaimed:\fB\fR YYYY\-MM\-DD NAME`), overriding
 \fB$TM_CLAIMANT\fR and the current Git branch.\&
 .PP
 .RE
@@ -410,7 +412,7 @@ in one step under `.\&tm.\&lock`.\&
 \fB\-\-force\fR
 .RS 4
 With \fBclaim\fR: replace an existing `Claimed` field in place instead of
-refusing.\&
+refusing.\& With \fBrelease\fR: drop another session'\&s claim.\&
 .PP
 .RE
 \fB\-\-max\-bytes\fR \fIN\fR

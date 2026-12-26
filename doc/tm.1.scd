@@ -120,11 +120,13 @@ the current working directory (the layout described by the spec).
 	with exit status 1 if the task is already claimed unless *--force* is
 	given, which replaces the field in place.
 
-*release* _<hash-or-pattern>_ [--file _FILE_] [--tasks-dir _DIR_]
+*release* _<hash-or-pattern>_ [--as _NAME_] [--force] [--file _FILE_] [--tasks-dir _DIR_]
 	Remove the `Claimed` field (and any blank line left directly beneath
 	the task line by the removal) from a pending task in _active.tm.md_
-	(or *--file*) under `.tm.lock`. Does not check who claimed it. Exits
-	1 if the task is not claimed.
+	(or *--file*) under `.tm.lock`. Works out the caller's name as *claim*
+	does and refuses with exit status 1 if another session holds the claim
+	unless *--force* is given. A claim with no name recorded can be
+	released by anyone. Exits 1 if the task is not claimed.
 
 *done* _<hash-or-pattern>_ [--git [_REV_]] [--file _FILE_] [--tasks-dir _DIR_]
 	Find a pending task in _active.tm.md_ (or *--file*) by handle or
@@ -314,8 +316,8 @@ the current working directory (the layout described by the spec).
 	both work; `--git=`_REV_ is always unambiguous.
 
 *--as* _NAME_
-	With *claim* and *next --claim*: record _NAME_ as the claimant in
-	the `Claimed` field (`> **Claimed:** YYYY-MM-DD NAME`), overriding
+	With *claim*, *next --claim*, and *release*: identify the caller as
+	_NAME_ in the `Claimed` field (`> **Claimed:** YYYY-MM-DD NAME`), overriding
 	*$TM_CLAIMANT* and the current Git branch.
 
 *--claim*
@@ -324,7 +326,7 @@ the current working directory (the layout described by the spec).
 
 *--force*
 	With *claim*: replace an existing `Claimed` field in place instead of
-	refusing.
+	refusing. With *release*: drop another session's claim.
 
 *--max-bytes* _N_
 	With *archive*: keep _completed.tm.md_ within _N_ bytes (`0` disables
