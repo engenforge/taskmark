@@ -601,7 +601,7 @@ Resolution is **per key**, not per file: a local file that sets only `tasks_dir`
 
 ### 9.3 Scope
 
-Configuration controls the file locations this specification defines and the optional `archive_max_bytes` size cap (§5.5, default `0` to disable size-based aging). It does not change task grammar or any other rule in this document. `archive_dir` renames only the top-level folder; the `<YYYY>/<YYYY-MM>.tm.md` layout beneath it is fixed.
+Configuration controls the file locations this specification defines and the optional `archive_max_bytes` size cap (§5.5, default `0` to disable size-based aging). It does not change task grammar or any other rule in this document. A tool MAY read settings of its own from the global file, such as the reference CLI's `workspace` (the directory whose repositories `tm overview` and `tm check-refs` read); a setting that names a path outside the project does not belong in `.taskmarkrc`. `archive_dir` renames only the top-level folder; the `<YYYY>/<YYYY-MM>.tm.md` layout beneath it is fixed.
 
 ## 10. Isolation and Portability
 

@@ -95,7 +95,7 @@ Optional conventions adapted from `todo.txt`, layered onto the existing task/pay
 
 - **Priority:** single-letter flag right after the checkbox — `- [ ] (A) Fix the deployment pipeline`.
 - **Project / context tags:** plain `+project` / `@context` words anywhere in the description — `+api @backend`.
-- **Stable Task Identifiers & Dependencies:** `tm add` stamps each task with a short random identifier on its line (`id:k7q2x`) that never changes and is never reused; a `> **Depends:** id:k7q2x` field names the tasks that must be completed first, and `tm next` picks the first task that is ready.
+- **Stable Task Identifiers & Dependencies:** `tm add` stamps each task with a short random identifier on its line (`id:k7q2x`) that never changes and is never reused; a `> **Depends:** id:k7q2x` field names the tasks that must be completed first, a `> **Conflicts:** id:k7q2x` field names tasks that must not be in progress at the same time, and `tm next` picks the first task that is ready.
 - **Created / due dates:** labeled payload fields — `> **Created:** 2026-08-01`, `> **Due:** 2026-09-15`.
 
 ### Task Lifecycle
@@ -124,6 +124,8 @@ completed_file: completed.tm.md
 archive_dir: archive
 archive_max_bytes: 0
 ```
+
+The global file may also set `workspace: DIR`, the directory whose repositories `tm overview` and `tm check-refs` read. It is ignored in `.taskmarkrc`, because a project should not name paths outside itself.
 
 `--tasks-dir` on the command line takes priority over both files; all three fall back to the built-in defaults shown above when unset. A project created before 0.4 that has only `doc/tasks/` (the old default) keeps resolving there until `.tasks/` exists or `tasks_dir` is configured.
 
@@ -171,6 +173,8 @@ The `tm` CLI provides utilities to manage and validate Taskmark documents.
 | `tm move <handle\|pattern> [--from F] [--to T] [--section S \| --before T \| --after T]` | Move a task between files or sections, or next to another task (default: `future.tm.md` to `active.tm.md`, inferred from the task or anchor when it is not there); destination written first. |
 | `tm payload <handle\|pattern> [--append \| --replace]` | Print a task's payload without its indent; `--append` adds standard input beneath it and `--replace` puts standard input in its place, under the lock and only if the task still validates. |
 | `tm check-shas [--branch REF]` | Report `git:<sha>` citations in any task file that no longer name a commit (or, with `--branch`, are not reachable from `REF`); exits 1 if any. |
+| `tm overview [--all] [--claimed\|--unclaimed] [--not TAG] [TAG...] [--workspace DIR]` | The tasks of every repository under the workspace directory, grouped by repository in the format of `tm list`. The workspace is `--workspace DIR` or the `workspace` key of the [global configuration](#configuration). |
+| `tm check-refs [--all] [--workspace DIR]` | Report `<repo>:<id>` citations in this project's task files (`--all`: every repository's) that name no task in that repository, exiting 1 if any; also list open tasks whose every cited task is completed, as candidates to close. |
 | `tm remap OLD NEW [OLD NEW...]` | After a squash or rebase, replace citations of each old commit with its new one in every task file, the archive included. |
 | `tm sweep` | Move every completed task (with its payload) from `active.tm.md` to `completed.tm.md`, newest first per sweep, directly beneath its title. |
 | `tm archive [--max-bytes N]` | Move tasks aged out of `completed.tm.md` into `archive/<YYYY>/<YYYY-MM>.tm.md` (with `--max-bytes N` or `archive_max_bytes` capping file size). |
@@ -227,6 +231,10 @@ tm add "Fix the lexer first" --before k7q2x
 # After squash-merging a branch, repoint cited commits and check the result
 tm remap a1b2c3d 9f8e7d6
 tm check-shas --branch main
+
+# List the tasks of every repository in a workspace, and check citations between them
+tm overview --workspace /path/to/workspace
+tm check-refs --workspace /path/to/workspace
 
 # Mark a task completed with the current commit's SHA (or a named commit)
 tm done k7q2x --git
@@ -386,6 +394,7 @@ lua tests/commonmark_test.lua
 │   ├── tmsweep.lua       # CLI runner for the sweep and archive subcommands
 │   ├── tmsweep_core.lua  # Sweep, blank-line normalization, and archive-aging logic
 │   ├── tmfilter.lua      # indent/dedent payload filters
+│   ├── tmworkspace.lua   # overview and check-refs across the repositories of a workspace
 │   ├── tmval.lua         # SPEC-TASKMARK-07 validation engine (rules V3-V13)
 │   └── tmconfig.lua      # .taskmarkrc / global-config / --tasks-dir path resolution (§9)
 ├── tests/
@@ -398,6 +407,7 @@ lua tests/commonmark_test.lua
 │   ├── tmsweep_test.lua  # Unit & integration test suite for tmsweep
 │   ├── tmconfig_test.lua # Unit & integration test suite for tmconfig
 │   ├── tmfilter_test.lua # Unit & round-trip test suite for tmfilter
+│   ├── tmworkspace_test.lua # Tests for overview and check-refs
 │   └── tmio_test.lua     # Unit tests for tmio
 └── vendor/
     └── cmark/            # Vendored libcmark & cmark-lua binding (test-only; never

@@ -661,6 +661,17 @@ else
         "echo 'archive_dir: old' > .taskmarkrc", tm .. " init --orphan", ".tasks")
 end
 
+-- ── start_dir other than the current directory ───────────────────────────
+
+do
+    local dir = make_temp_dir("tmconfig_start_dir")
+    os.execute("mkdir -p " .. dir .. "/.git " .. dir .. "/doc/tasks")
+    local cfg = tmconfig.resolve({ start_dir = dir, global_config_path = "/nonexistent" })
+    check("start_dir", "task directories are looked for in start_dir, not the current directory",
+        cfg.tasks_dir == dir .. "/doc/tasks", cfg.tasks_dir)
+    os.execute("rm -rf " .. dir)
+end
+
 -- ── Summary ─────────────────────────────────────────────────────────────
 
 print(string.format("Results: %d passed, %d failed, %d total", passed, failed, passed + failed))

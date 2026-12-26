@@ -4,6 +4,7 @@
 -- Dispatches subcommands to the taskmark modules in this repository:
 --   tm init       Bootstrap a project's .tasks/ directory with starter files
 --   tm list/tree/next  Compact listings and dependency trees; tm add/done/move/id/payload edit tasks by handle
+--   tm overview/check-refs  List tasks, and check <repo>:<id> citations, across repositories
 --   tm sweep      Move completed tasks from active.tm.md into completed.tm.md
 --   tm archive    Archive aged-out sections from completed.tm.md into archive/
 --   tm validate   Validate taskmark file(s) for spec compliance
@@ -90,6 +91,9 @@ Commands:
              archive/<YYYY>/<YYYY-MM>.tm.md (--max-bytes N caps size)
   check-shas Report git:<sha> citations that no longer name a commit
              (--branch REF: or are not reachable from REF)
+  overview   List the tasks of every repository in the workspace
+  check-refs Report <repo>:<id> citations that name no task, and open tasks
+             whose every cited task is completed
   remap      Replace git:OLD with git:NEW in every task file, after a squash
   validate   Validate taskmark file(s) for SPEC-TASKMARK-07 compliance
   indent     Prefix stdin with the four-space payload indent
@@ -132,6 +136,8 @@ elseif cmd == "list" or cmd == "tree" or cmd == "done" or cmd == "move" or cmd =
     require("tmmutate").run(cmd, rest)
 elseif cmd == "check-shas" or cmd == "remap" then
     require("tmsha").run(cmd, rest)
+elseif cmd == "overview" or cmd == "check-refs" then
+    require("tmworkspace").run(cmd, rest)
 elseif cmd == "sweep" then
     require("tmsweep").run({ "--sweep", table.unpack(rest) })
 elseif cmd == "rotate" then

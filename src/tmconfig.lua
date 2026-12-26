@@ -75,18 +75,27 @@ local function read_lines(path)
     return lines
 end
 
--- Read and parse a config file (default: M.CONFIG_FILENAME in the current
--- directory). Returns a table holding only the recognized string keys it
--- found; {} if the file is absent, empty, or contains a line the reader
--- rejects -- config loading never fails the caller.
-function M.load(path)
-    path = path or M.CONFIG_FILENAME
+-- Every key of a config file; {} if the file is absent, empty, or contains a
+-- line the reader rejects -- config loading never fails the caller.
+local function parse_file(path)
     local lines = read_lines(path)
     if not lines then return {} end
-
     local ok, parsed = pcall(tmmeta.parse_lines, lines, { relaxed = true })
-    if not ok or not parsed then return {} end
+    return ok and parsed or {}
+end
 
+-- The value of a key that only the global config file may set, such as
+-- `workspace`: a project's .taskmarkrc must not name paths outside it.
+function M.global_value(key)
+    local v = parse_file(M.global_config_path())[key]
+    return v ~= "" and v or nil
+end
+
+-- Read and parse a config file (default: M.CONFIG_FILENAME in the current
+-- directory). Returns a table holding only the recognized string keys it
+-- found.
+function M.load(path)
+    local parsed = parse_file(path or M.CONFIG_FILENAME)
     local out = {}
     for key in pairs(M.DEFAULTS) do
         local v = parsed[key]
@@ -205,8 +214,8 @@ function M.resolve(overrides)
     -- worktree checks out its own copy of a committed .taskmarkrc. An
     -- unconfigured tasks_dir also tries the legacy directory in each.
     if not overrides.tasks_dir and not cfg.tasks_dir:match("^[/~]") then
-        local cwd = tmio.realpath(overrides.start_dir or ".")
-        local base = root_dir or cwd
+        local cwd = tmio.realpath(".")
+        local base = root_dir or tmio.realpath(overrides.start_dir or ".")
         local names = { cfg.tasks_dir }
         if not (local_cfg.tasks_dir or global_cfg.tasks_dir) then names[2] = M.LEGACY_TASKS_DIR end
 

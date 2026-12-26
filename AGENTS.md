@@ -20,6 +20,7 @@ defaults), read it too; this file stands alone and wins where they differ.
   - Release tooling tests: `lua tests/release_test.lua`
   - Mutation tests (list/next/add/id/done/move): `lua tests/tmmutate_test.lua`
   - Citation tests (check-shas/remap): `lua tests/tmsha_test.lua`
+  - Workspace tests (overview/check-refs): `lua tests/tmworkspace_test.lua`
   - Config resolution tests: `lua tests/tmconfig_test.lua`
   - Filter tests: `lua tests/tmfilter_test.lua`
   - I/O filesystem unit tests: `lua tests/tmio_test.lua`

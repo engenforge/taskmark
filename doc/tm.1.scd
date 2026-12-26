@@ -199,6 +199,22 @@ the current working directory (the layout described by the spec).
 	feature branch that was squash-merged. Exits 1 when it reports
 	anything.
 
+*overview* [--pending|--all] [--claimed|--unclaimed] [--not _TAG_]... [_TAG_...] [--workspace _DIR_]
+	Print the tasks of every repository in the workspace (see WORKSPACE),
+	read live from each one's active file in the format of *list* and
+	headed `== <repo> (<path>)`. Filters apply as for *list*.
+	Repositories with nothing to list are named on standard error.
+
+*check-refs* [--all] [--workspace _DIR_] [--tasks-dir _DIR_]
+	Check every `<repo>:<id>` citation (see WORKSPACE) in the project's task
+	files, the archive included, or with *--all* in those of every
+	repository in the workspace. Reports each one whose _id_ no task of
+	that repository carries, as _file_:_line_: _repo_:_id_ names no task,
+	and exits 1 if there are any. Also reports, without affecting the exit
+	status, pending tasks whose every citation names a completed task, as
+	candidates to close, and unknown words made only of letters or only of
+	digits, which may not be citations (`repo:latest`).
+
 *remap* _OLD_ _NEW_ [_OLD_ _NEW_...] [--tasks-dir _DIR_]
 	Replace every citation of commit _OLD_ -- any abbreviation of it, such
 	as `git:a1b2c3d` for a full _OLD_ -- with `git:`_NEW_, in every task
@@ -305,6 +321,10 @@ the current working directory (the layout described by the spec).
 *--branch* _REF_
 	With *check-shas*: also report citations of commits not reachable
 	from _REF_.
+
+*--workspace* _DIR_
+	With *overview* and *check-refs*: the workspace directory, overriding
+	*workspace* in the global configuration.
 
 *--from* _FILE_
 	With *move*: source file to move the task from. Defaults to _future.tm.md_, or
@@ -432,6 +452,28 @@ a pattern may begin with '-': `tm add -- "-v flag handling"`.
 
 Task files may be symlinks: *tm* writes through a link to its target and
 leaves the link in place.
+
+# WORKSPACE
+A workspace is a directory holding several Git repositories, at any depth,
+each with its own task files. *overview* and *check-refs* find it from
+*--workspace* or from the *workspace* key of the global configuration file
+(an absolute path, or one starting with `~/`):
+
+```
+workspace: /path/to/workspace
+```
+
+The key is ignored in _.taskmarkrc_, since a project should not name paths
+outside itself. A repository goes by the name of its directory, and the
+workspace directory itself counts when it is a repository with task files.
+
+A task in another repository is cited as `<repo>:<id>`, e.g. `parser:k7q2x`,
+on a task line or in a payload. This is a convention of *check-refs*, not part
+of the specification: *next* never waits on such a citation. Only the names of
+repositories found in the workspace are recognized, so a citation of a missing
+or misspelled repository is not reported; the summary line says how many
+repositories were found. When two repositories share a name, a citation is
+looked up in both.
 
 # FILES
 _.tasks/active.tm.md_

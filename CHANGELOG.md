@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - A `Conflicts` field (`> **Conflicts:** id:m3x8a`) keeps two tasks from being in progress together. Written on either task, it holds for both: while one is claimed, `tm next` and `tm next --claim` pass over the other and say why on standard error, `tm claim` refuses it without `--force`, and `tm tree` marks it `(conflicts: id:...)`. `tm validate` warns when the field names no `id:`.
+- `tm overview` lists the tasks of every repository under a workspace directory, grouped by repository, and takes the filters of `tm list`. The workspace is given with `--workspace DIR` or the `workspace` key of the global configuration file (never `.taskmarkrc`).
+- `tm check-refs` reports `<repo>:<id>` citations that name no task in that repository of the workspace, exiting 1 if there are any, and lists open tasks whose every cited task is completed, as candidates to close. It checks the current project, or every repository with `--all`.
 - `tm next --all` lists every ready task, one line each in the order `tm next` would offer them (priority flag first, then position). Cannot be combined with `--claim`.
 - `tm tag <handle> [+TAG|@TAG]... [--remove TAG]...` adds or removes `+project`/`@context` tags on a task's own line under `.tm.lock`, matching whole tokens outside inline code spans and refusing the write if the task would stop validating.
 - `tm search <text> [--all] [TAG...] [file...]` lists the tasks whose line or payload contains the text (literal, case-insensitive), with the file and line of each match, so a task is found without reading or grepping the task files.

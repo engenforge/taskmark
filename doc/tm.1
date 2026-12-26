@@ -240,6 +240,26 @@ feature branch that was squash\-merged.\& Exits 1 when it reports
 anything.\&
 .PP
 .RE
+\fBoverview\fR [\-\-pending|\-\-all] [\-\-claimed|\-\-unclaimed] [\-\-not \fITAG\fR].\&.\&.\& [\fITAG\fR.\&.\&.\&] [\-\-workspace \fIDIR\fR]
+.RS 4
+Print the tasks of every repository in the workspace (see WORKSPACE),
+read live from each one'\&s active file in the format of \fBlist\fR and
+headed `== <repo> (<path>)`.\& Filters apply as for \fBlist\fR.\&
+Repositories with nothing to list are named on standard error.\&
+.PP
+.RE
+\fBcheck\-refs\fR [\-\-all] [\-\-workspace \fIDIR\fR] [\-\-tasks\-dir \fIDIR\fR]
+.RS 4
+Check every `<repo>:<id>` citation (see WORKSPACE) in the project'\&s task
+files, the archive included, or with \fB\-\-all\fR in those of every
+repository in the workspace.\& Reports each one whose \fIid\fR no task of
+that repository carries, as \fIfile\fR:\fIline\fR: \fIrepo\fR:\fIid\fR names no task,
+and exits 1 if there are any.\& Also reports, without affecting the exit
+status, pending tasks whose every citation names a completed task, as
+candidates to close, and unknown words made only of letters or only of
+digits, which may not be citations (`repo:latest`).\&
+.PP
+.RE
 \fBremap\fR \fIOLD\fR \fINEW\fR [\fIOLD\fR \fINEW\fR.\&.\&.\&] [\-\-tasks\-dir \fIDIR\fR]
 .RS 4
 Replace every citation of commit \fIOLD\fR \-\- any abbreviation of it, such
@@ -379,6 +399,12 @@ destination file as for \fBdone\fR.\& Not combined with \fB\-\-section\fR.\&
 .RS 4
 With \fBcheck\-shas\fR: also report citations of commits not reachable
 from \fIREF\fR.\&
+.PP
+.RE
+\fB\-\-workspace\fR \fIDIR\fR
+.RS 4
+With \fBoverview\fR and \fBcheck\-refs\fR: the workspace directory, overriding
+\fBworkspace\fR in the global configuration.\&
 .PP
 .RE
 \fB\-\-from\fR \fIFILE\fR
@@ -542,6 +568,30 @@ a pattern may begin with '\&\-'\&: `tm add \-\- "\-v flag handling"`.\&
 .PP
 Task files may be symlinks: \fBtm\fR writes through a link to its target and
 leaves the link in place.\&
+.PP
+.SH WORKSPACE
+A workspace is a directory holding several Git repositories, at any depth,
+each with its own task files.\& \fBoverview\fR and \fBcheck\-refs\fR find it from
+\fB\-\-workspace\fR or from the \fBworkspace\fR key of the global configuration file
+(an absolute path, or one starting with `\(ti/`):
+.PP
+.nf
+.RS 4
+workspace: /path/to/workspace
+.fi
+.RE
+.PP
+The key is ignored in \fI.\&taskmarkrc\fR, since a project should not name paths
+outside itself.\& A repository goes by the name of its directory, and the
+workspace directory itself counts when it is a repository with task files.\&
+.PP
+A task in another repository is cited as `<repo>:<id>`, e.\&g.\& `parser:k7q2x`,
+on a task line or in a payload.\& This is a convention of \fBcheck\-refs\fR, not part
+of the specification: \fBnext\fR never waits on such a citation.\& Only the names of
+repositories found in the workspace are recognized, so a citation of a missing
+or misspelled repository is not reported; the summary line says how many
+repositories were found.\& When two repositories share a name, a citation is
+looked up in both.\&
 .PP
 .SH FILES
 \fI.\&tasks/active.\&tm.\&md\fR
