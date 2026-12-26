@@ -2079,6 +2079,98 @@ do
     cleanup_dir(tmp)
 end
 
+-- ── tm tag (1rgzd) ────────────────────────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    local active = tmp .. "/.tasks/active.tm.md"
+    local function reset(body)
+        os.execute("mkdir -p " .. tmio.shell_quote(tmp .. "/.tasks"))
+        write(active, body)
+    end
+
+    -- C1: add, remove, and both at once; every other byte unchanged
+    local header = "# Current Sprint\n\n"
+    local other = "- [ ] Untouched task +keep id:oth01\n    > **Notes:** keep  exact   bytes\n"
+    reset(header .. "- [ ] (B) Target task +old @dev id:tgt01\n" .. other)
+
+    local out, code = tm_in(tmp, "tag tgt01 +new @ops")
+    local content = read(active)
+    check("tag", "C1: add tags exits 0 and prints resulting line",
+        code == 0 and out:find("+new", 1, true) ~= nil and out:find("@ops", 1, true) ~= nil, out)
+    check("tag", "C1: add keeps every other byte unchanged",
+        content:sub(1, #header) == header and content:sub(-#other) == other, content)
+    check("tag", "C1: add keeps id at end",
+        content:find("- [ ] (B) Target task +old @dev +new @ops id:tgt01\n", 1, true) ~= nil, content)
+
+    out, code = tm_in(tmp, "tag tgt01 --remove +old --remove @dev")
+    content = read(active)
+    check("tag", "C1: remove tags exits 0 and prints resulting line",
+        code == 0 and out:find("+old", 1, true) == nil and out:find("@dev", 1, true) == nil, out)
+    check("tag", "C1: remove keeps every other byte unchanged",
+        content == header .. "- [ ] (B) Target task +new @ops id:tgt01\n" .. other, content)
+
+    out, code = tm_in(tmp, "tag tgt01 +AI-D --remove +new")
+    content = read(active)
+    check("tag", "C1: add and remove together",
+        code == 0 and content == header .. "- [ ] (B) Target task @ops +AI-D id:tgt01\n" .. other, content)
+
+    -- No-op: adding present tag / removing absent tag changes nothing and says so
+    local before = read(active)
+    out, code = tm_in(tmp, "tag tgt01 +AI-D")
+    check("tag", "adding present tag changes nothing and says so",
+        code == 0 and read(active) == before and out:lower():find("already", 1, true) ~= nil, out)
+    out, code = tm_in(tmp, "tag tgt01 --remove +nope")
+    check("tag", "removing absent tag changes nothing and says so",
+        code == 0 and read(active) == before and out:lower():find("not present", 1, true) ~= nil, out)
+
+    -- C2: +doc doesn't match +docs, code span and payload left alone
+    local payload_body = "    Payload mentions +doc and @dev\n"
+    reset("# Current Sprint\n\n- [ ] Write `+doc` for +docs id:doc01\n" .. payload_body)
+    out, code = tm_in(tmp, "tag doc01 --remove +doc")
+    content = read(active)
+    check("tag", "C2: +doc does not match +docs, code span, or payload",
+        code == 0
+            and content:find("- [ ] Write `+doc` for +docs id:doc01\n", 1, true) ~= nil
+            and content:find(payload_body, 1, true) ~= nil
+            and out:lower():find("not present", 1, true) ~= nil,
+        "out=" .. out .. "\ncontent=" .. content)
+    -- Also adding +doc should not be confused by `+doc` in a code span or +docs
+    out, code = tm_in(tmp, "tag doc01 +doc")
+    content = read(active)
+    check("tag", "C2: adding +doc succeeds when only `+doc` and +docs are present",
+        code == 0
+            and content:find("- [ ] Write `+doc` for +docs +doc id:doc01\n", 1, true) ~= nil
+            and content:find(payload_body, 1, true) ~= nil,
+        "out=" .. out .. "\ncontent=" .. content)
+
+    -- C3: identifier, priority, checkbox can't be removed or duplicated
+    reset("# Current Sprint\n\n- [ ] (A) Guarded task +keep id:grd01\n")
+    before = read(active)
+    local _, c_id_rm = tm_in(tmp, "tag grd01 --remove id:grd01")
+    local _, c_id_add = tm_in(tmp, "tag grd01 id:other")
+    local _, c_pri_rm = tm_in(tmp, "tag grd01 --remove '(A)'")
+    local _, c_pri_add = tm_in(tmp, "tag grd01 '(B)'")
+    local _, c_cb_rm = tm_in(tmp, "tag grd01 --remove '[ ]'")
+    check("tag", "C3: refuses removing or adding id, priority, or checkbox",
+        c_id_rm ~= 0 and c_id_add ~= 0 and c_pri_rm ~= 0 and c_pri_add ~= 0 and c_cb_rm ~= 0
+            and read(active) == before,
+        string.format("codes=%d,%d,%d,%d,%d", c_id_rm, c_id_add, c_pri_rm, c_pri_add, c_cb_rm))
+
+    -- C4: two concurrent tm tag runs on different tasks both take effect
+    reset("# Current Sprint\n\n- [ ] First task id:par01\n- [ ] Second task id:par02\n")
+    io.popen(string.format(
+        "cd %s && ( (lua %s tag par01 +one >/dev/null 2>&1) & (lua %s tag par02 +two >/dev/null 2>&1) & wait )",
+        tmio.shell_quote(tmp), tm_abs, tm_abs)):read("*a")
+    content = read(active)
+    check("tag", "C4: two concurrent tm tag runs both take effect",
+        content:find("- [ ] First task +one id:par01\n", 1, true) ~= nil
+            and content:find("- [ ] Second task +two id:par02\n", 1, true) ~= nil,
+        content)
+
+    cleanup_dir(tmp)
+end
+
 -- ── Summary ──────────────────────────────────────────────────────────────
 
 print(string.format("Results: %d passed, %d failed, %d total", passed, failed, passed + failed))

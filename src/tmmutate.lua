@@ -1114,6 +1114,225 @@ function M.payload(opts)
     return with_locks(dirs, run)
 end
 
+-- ── tm tag ────────────────────────────────────────────────────────────────
+
+local function is_valid_tag(t)
+    return type(t) == "string" and t:match("^[+@]%S+$") ~= nil and not t:find("`", 1, true)
+end
+
+-- Mark byte positions in `s` that lie inside CommonMark inline code spans.
+local function code_span_mask(s)
+    local mask = {}
+    local i, n = 1, #s
+    while i <= n do
+        if s:byte(i) == 96 then -- '`'
+            local j = i
+            while j <= n and s:byte(j) == 96 do j = j + 1 end
+            local run = j - i
+            -- Find a matching closing run of exact length `run`.
+            local k = j
+            local close_end = nil
+            while k <= n do
+                if s:byte(k) == 96 then
+                    local m = k
+                    while m <= n and s:byte(m) == 96 do m = m + 1 end
+                    if m - k == run then
+                        close_end = m - 1
+                        break
+                    end
+                    k = m
+                else
+                    k = k + 1
+                end
+            end
+            if close_end then
+                for p = i, close_end do mask[p] = true end
+                i = close_end + 1
+            else
+                i = j
+            end
+        else
+            i = i + 1
+        end
+    end
+    return mask
+end
+
+local function tokenize_desc(desc)
+    local mask = code_span_mask(desc)
+    local tokens = {}
+    local i, n = 1, #desc
+    while i <= n do
+        local s, e = desc:find("%S+", i)
+        if not s then break end
+        local in_code = false
+        for p = s, e do
+            if mask[p] then in_code = true; break end
+        end
+        tokens[#tokens + 1] = { text = desc:sub(s, e), s = s, e = e, in_code = in_code }
+        i = e + 1
+    end
+    return tokens
+end
+
+-- Apply add/remove tag edits to a task line. Only tokens outside inline code
+-- spans are considered. Returns new_line, changed, notes; or nil, err.
+local function apply_tags(line, add_tags, remove_tags)
+    for _, t in ipairs(add_tags or {}) do
+        if not is_valid_tag(t) then
+            return nil, "invalid tag '" .. tostring(t) .. "' (expected +TAG or @TAG)"
+        end
+    end
+    for _, t in ipairs(remove_tags or {}) do
+        if not is_valid_tag(t) then
+            return nil, "invalid tag '" .. tostring(t) .. "' (expected +TAG or @TAG)"
+        end
+    end
+
+    local prefix, desc = line:match("^(%- %[[ x]%] %([A-Z]%) )(.*)$")
+    if not prefix then
+        prefix, desc = line:match("^(%- %[[ x]%] )(.*)$")
+    end
+    if not prefix then
+        return nil, "line is not a task"
+    end
+
+    local tokens = tokenize_desc(desc)
+    local drop = {}
+    local notes = {}
+    local changed = false
+
+    for _, tag in ipairs(remove_tags or {}) do
+        local found = false
+        for idx, tok in ipairs(tokens) do
+            if not tok.in_code and tok.text == tag then
+                drop[idx] = true
+                found = true
+                changed = true
+            end
+        end
+        if not found then
+            notes[#notes + 1] = tag .. " is not present"
+        end
+    end
+
+    local new_desc = desc
+    if next(drop) then
+        -- Reconstruct by removing dropped tokens along with one adjacent space.
+        local pieces = {}
+        local cursor = 1
+        local first_kept = true
+        for idx, tok in ipairs(tokens) do
+            if not drop[idx] then
+                if first_kept then
+                    pieces[#pieces + 1] = tok.text
+                    first_kept = false
+                else
+                    pieces[#pieces + 1] = desc:sub(cursor, tok.e)
+                end
+                cursor = tok.e + 1
+            else
+                cursor = tok.e + 1
+            end
+        end
+        new_desc = table.concat(pieces)
+    end
+
+    -- Check presence against the tokens remaining after removals.
+    local remaining = tokenize_desc(new_desc)
+    local present = {}
+    for _, tok in ipairs(remaining) do
+        if not tok.in_code then present[tok.text] = true end
+    end
+
+    local to_add = {}
+    for _, tag in ipairs(add_tags or {}) do
+        if present[tag] then
+            notes[#notes + 1] = tag .. " is already present"
+        else
+            present[tag] = true
+            to_add[#to_add + 1] = tag
+            changed = true
+        end
+    end
+
+    if #to_add > 0 then
+        local add_str = table.concat(to_add, " ")
+        local last = remaining[#remaining]
+        if last and not last.in_code and last.text:match("^" .. tmid.PREFIX .. "[0-9a-z]+$") then
+            local before = new_desc:sub(1, last.s - 1):gsub("%s+$", "")
+            local after = new_desc:sub(last.s)
+            if before == "" then
+                new_desc = add_str .. " " .. after
+            else
+                new_desc = before .. " " .. add_str .. " " .. after
+            end
+        elseif new_desc == "" then
+            new_desc = add_str
+        else
+            new_desc = new_desc .. " " .. add_str
+        end
+    end
+
+    return prefix .. new_desc, changed, notes
+end
+
+-- Add and/or remove +project/@context tags on a task's own line under the
+-- directory lock. opts: query, file | tasks_dir, add, remove.
+-- Returns true, task, handles, new_line, changed, notes; or false, reason, detail.
+function M.tag(opts)
+    local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
+    local files = opts.file and { opts.file } or { cfg.active_path, cfg.future_path }
+    local dirs = {}
+    for _, path in ipairs(files) do dirs[#dirs + 1] = dir_of(path) end
+
+    return with_locks(dirs, function()
+        local file, lines, nl, task, handles, failure
+        local readable = false
+        for _, path in ipairs(files) do
+            local path_lines, path_nl = read_file(path)
+            if path_lines then
+                readable = true
+                local tasks = tmscan.tasks(path_lines)
+                local found, err, candidates = M.find_task(tasks, opts.query)
+                if found or err ~= "not_found" then
+                    file, lines, nl, task, handles = path, path_lines, path_nl, found, M.handles(tasks)
+                    if not found then failure = { err, { candidates = candidates, handles = handles } } end
+                    break
+                end
+            end
+        end
+        if not readable then return false, "no such file: " .. files[1] end
+        if failure then return false, failure[1], failure[2] end
+        if not task then return false, "not_found", { searched = files } end
+
+        local new_line, changed, notes = apply_tags(lines[task.line], opts.add, opts.remove)
+        if not new_line then return false, changed end
+        if not changed then return true, task, handles, new_line, false, notes end
+
+        local last = block_end(lines, task)
+        local orig_block, new_block = { lines[task.line] }, { new_line }
+        for i = task.line + 1, last do
+            orig_block[#orig_block + 1] = lines[i]
+            new_block[#new_block + 1] = lines[i]
+        end
+        local errors_before = #tmval.validate_lines(orig_block)
+        local errors = tmval.validate_lines(new_block)
+        if #errors > errors_before then
+            local msgs = {}
+            for _, e in ipairs(errors) do
+                msgs[#msgs + 1] = string.format("  %s:%d: [%s] %s", file, task.line + e.line - 1, e.rule, e.msg)
+            end
+            return false, "the task line would not be valid; nothing written:\n" .. table.concat(msgs, "\n")
+        end
+
+        lines[task.line] = new_line
+        local ok, werr = write_lines(file, lines, nl)
+        if not ok then return false, werr end
+        return true, task, handles, new_line, true, notes
+    end)
+end
+
 -- ── tm next ───────────────────────────────────────────────────────────────
 
 -- ── tm search ─────────────────────────────────────────────────────────────
@@ -1251,6 +1470,8 @@ local USAGE = {
     tree = "Usage: tm tree [--pending|--all] [--ascii] [--why ID] [--not TAG]... [TAG...] [--tasks-dir DIR] [file...]   (TAG: +project or @context)",
     next = "Usage: tm next [--all | --claim [--as NAME]] [--not TAG]... [TAG...] [--file FILE] [--tasks-dir DIR]   (TAG: +project or @context)",
     id   = "Usage: tm id [--tasks-dir DIR] [file...]",
+    tag  = "Usage: tm tag [options] [--] <handle> [+TAG|@TAG]... [--remove TAG]...   (options: --file FILE, --tasks-dir DIR)\n" ..
+           "  Add or remove +project/@context tags on the task's own line under the directory lock.",
     done = "Usage: tm done [options] [--] <handle-or-pattern>   (options: --git [REV], --file FILE, --tasks-dir DIR)",
     claim = "Usage: tm claim [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
     release = "Usage: tm release [options] [--] <handle-or-pattern>   (options: --file FILE, --tasks-dir DIR)",
@@ -1318,6 +1539,7 @@ function M.run(subcmd, args)
     local opts, positionals = {}, {}
     local filter = "pending"
     local not_tags = {}
+    local remove_tags = {}
     local git_flag, git_rev, git_at = false, nil, nil
 
     local i = 1
@@ -1331,6 +1553,11 @@ function M.run(subcmd, args)
         elseif a == "--not" then
             if not args[i + 1] then tmio.die(a .. " requires an argument") end
             not_tags[#not_tags + 1] = args[i + 1]
+            i = i + 1
+        elseif a == "--remove" then
+            if subcmd ~= "tag" then tmio.die("--remove applies only to tm tag\n" .. USAGE[subcmd]) end
+            if not args[i + 1] then tmio.die("--remove requires an argument\n" .. USAGE.tag) end
+            remove_tags[#remove_tags + 1] = args[i + 1]
             i = i + 1
         elseif VALUE_OPTS[a] then
             if not args[i + 1] then tmio.die(a .. " requires an argument") end
@@ -1535,6 +1762,26 @@ function M.run(subcmd, args)
                 io.stderr:write(string.format("tm: no %stasks in %s\n",
                     filter == "all" and "" or "pending ", f))
             end
+        end
+        os.exit(0)
+    end
+
+    if subcmd == "tag" then
+        if #positionals == 0 then tmio.die("tm tag requires a task handle or pattern.\n" .. USAGE.tag) end
+        local query = table.remove(positionals, 1)
+        local add_tags = positionals
+        if #add_tags == 0 and #remove_tags == 0 then
+            tmio.die("tm tag requires at least one tag to add or --remove TAG.\n" .. USAGE.tag)
+        end
+        local ok, res, detail, new_line, changed, notes = M.tag({
+            query = query, file = opts.file, tasks_dir = opts.tasks_dir,
+            add = add_tags, remove = remove_tags,
+        })
+        if not ok then report_failure(query, res, detail) end
+        for _, n in ipairs(notes or {}) do io.stderr:write("tm: " .. n .. "\n") end
+        print(new_line)
+        if not changed then
+            io.stderr:write("tm: unchanged\n")
         end
         os.exit(0)
     end

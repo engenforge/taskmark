@@ -76,6 +76,8 @@ Commands:
   add        Safely add a task under the target heading, stamped with a new
              identifier (id:k7q2x)
   id         Stamp an identifier on every pending task that lacks one
+  tag        Add or remove +project/@context tags on a task's line under the
+             directory lock (--remove TAG)
   claim      Claim a pending task for a working session
   release    Release a task's claim without completing it
   done       Mark a pending task completed with ISO date and optional git SHA
@@ -126,7 +128,7 @@ elseif cmd == "init" then
     require("tminit").run(rest)
 elseif cmd == "sync" then
     require("tmsync").run(rest)
-elseif cmd == "list" or cmd == "tree" or cmd == "done" or cmd == "move" or cmd == "add" or cmd == "next" or cmd == "id" or cmd == "payload" or cmd == "claim" or cmd == "release" or cmd == "search" then
+elseif cmd == "list" or cmd == "tree" or cmd == "done" or cmd == "move" or cmd == "add" or cmd == "next" or cmd == "id" or cmd == "payload" or cmd == "claim" or cmd == "release" or cmd == "search" or cmd == "tag" then
     require("tmmutate").run(cmd, rest)
 elseif cmd == "check-shas" or cmd == "remap" then
     require("tmsha").run(cmd, rest)

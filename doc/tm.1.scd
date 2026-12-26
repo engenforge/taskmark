@@ -142,6 +142,15 @@ the current working directory (the layout described by the spec).
 	is removed from the source, so an interrupted move leaves a duplicate,
 	never a loss. The destination must exist.
 
+*tag* _<handle>_ [_+TAG_|_@TAG_]... [*--remove* _TAG_]... [--file _FILE_] [--tasks-dir _DIR_]
+	Add or remove `+project` or `@context` tags on the task's own line
+	under `.tm.lock`, refusing the write if the task would stop validating.
+	Matches whole tokens outside inline code spans, leaving payloads and
+	the checkbox, priority, and identifier untouched. New tags are placed
+	before a trailing `id:<id>` token when present. Prints the resulting
+	line; adding a tag already present or removing one that is absent
+	changes nothing and notes it on standard error.
+
 *payload* _<hash-or-pattern>_ [--append | --replace] [--file _FILE_] [--tasks-dir _DIR_]
 	Print a task's payload on standard output, without its four-space
 	indent. With *--append*, add standard input beneath the payload,
@@ -418,7 +427,7 @@ _.tasks/archive/<YYYY>/<YYYY-MM>.tm.md_
 	never hand-authored.
 
 _<tasks-dir>/.tm.lock_
-	Transient lock directory held by *add*, *id*, *claim*, *release*, *next --claim*, *done*, *move*, *payload*, *remap*, *sweep*,
+	Transient lock directory held by *add*, *id*, *tag*, *claim*, *release*, *next --claim*, *done*, *move*, *payload*, *remap*, *sweep*,
 	*archive*, and *validate --fix* for the duration of their read-modify-write,
 	so concurrent *tm* runs wait for each other instead of losing updates.
 	A stale lock left by a killed process may be removed by hand.
