@@ -179,6 +179,59 @@ do
     check("check-refs", "an unexpected argument is an error", code == 1 and has(out, "stray"), out)
 end
 
+-- ── workspace-skip ────────────────────────────────────────────────────────
+
+do
+    local ws = tmp .. "/archive"
+    local global = tmp .. "/xdg/taskmark/config"
+    local function repo(path, id)
+        tmio.mkdir_p(ws .. "/" .. path .. "/.git")
+        write(ws .. "/" .. path .. "/.tasks/active.tm.md", "# S\n\n- [ ] Task of " .. path .. " id:" .. id .. "\n")
+    end
+    local function overview()
+        local out = tm(tmp, "overview --workspace " .. tmio.shell_quote(ws))
+        local paths = {}
+        for path in out:gmatch("== %S+ %((.-)%)\n") do paths[#paths + 1] = path end
+        return table.concat(paths, " "), out
+    end
+    repo("live/app", "e1b2c")
+    repo("archive/app", "f1b2c")
+    repo("live/app/build/copy", "g1b2c")
+    write(ws .. "/live/app/.tasks/future.tm.md", "# F\n\n- [ ] After app:f1b2c id:h1b2c\n")
+    local every = "archive/app live/app live/app/build/copy"
+
+    write(global, "workspace-skip: archive build\n")
+    check("skip", "named directories are not searched, at any depth, and the workspace itself is",
+        overview() == "live/app", select(2, overview()))
+    local out, code = tm(tmp, "check-refs --all --workspace " .. tmio.shell_quote(ws))
+    check("skip", "a task only a skipped repository has is not found",
+        code == 1 and has(out, "app:f1b2c names no task"), out)
+
+    write(global, "")
+    check("skip", "without the key, every repository is searched", overview() == every, select(2, overview()))
+    out, code = tm(tmp, "check-refs --all --workspace " .. tmio.shell_quote(ws))
+    check("skip", "without the key, the namesake's task is found", code == 0, out)
+
+    write(tmp .. "/.taskmarkrc", "workspace-skip: archive build\n")
+    check("skip", "a .taskmarkrc cannot set it", overview() == every, select(2, overview()))
+    os.remove(tmp .. "/.taskmarkrc")
+
+    os.execute("rm -rf " .. tmio.shell_quote(ws))
+    local literal = { "s*r", "q?v", "[ab]", "it's", 'say"so', "x;y", "back\\slash", "$HOME" }
+    local lookalike = { "star", "qav", "a", "its", "sayso", "x", "backslash", "HOME" }
+    for i, dir in ipairs(literal) do repo(dir .. "/r", "j" .. i .. "b2c") end
+    for i, dir in ipairs(lookalike) do repo(dir .. "/r", "k" .. i .. "b2c") end
+    write(global, "workspace-skip: " .. table.concat(literal, " ") .. "\n")
+    local expected = {}
+    for _, dir in ipairs(lookalike) do expected[#expected + 1] = dir .. "/r" end
+    table.sort(expected)
+    local listed = {}
+    for path in overview():gmatch("%S+") do listed[#listed + 1] = path end
+    table.sort(listed)
+    check("skip", "names are literal: no patterns, no shell syntax",
+        table.concat(listed, " ") == table.concat(expected, " "), select(2, overview()))
+end
+
 os.execute("rm -rf " .. tmio.shell_quote(tmp))
 print(string.format("Results: %d passed, %d failed, %d total", passed, failed, passed + failed))
 os.exit(failed > 0 and 1 or 0)

@@ -581,7 +581,20 @@ workspace: /path/to/workspace
 .fi
 .RE
 .PP
-The key is ignored in \fI.\&taskmarkrc\fR, since a project should not name paths
+The \fBworkspace\-skip\fR key of the same file lists directory names separated by
+spaces:
+.PP
+.nf
+.RS 4
+workspace\-skip: archive build
+.fi
+.RE
+.PP
+A directory below the workspace with one of these names, at any depth, is not
+searched.\& The names are matched literally, not as patterns.\& There is no default;
+\fInode_modules\fR is always skipped.\&
+.PP
+Both keys are ignored in \fI.\&taskmarkrc\fR, since a project should not name paths
 outside itself.\& A repository goes by the name of its directory, and the
 workspace directory itself counts when it is a repository with task files.\&
 .PP

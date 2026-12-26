@@ -127,6 +127,8 @@ archive_max_bytes: 0
 
 The global file may also set `workspace: DIR`, the directory whose repositories `tm overview` and `tm check-refs` read. It is ignored in `.taskmarkrc`, because a project should not name paths outside itself.
 
+`workspace-skip: NAME ...`, also read from the global file only, lists directory names separated by spaces, such as `archive build`. A directory below the workspace with one of these names, at any depth, is not searched, so a citation of a repository inside it is not recognized. Names are matched literally, not as patterns. There is no default; `node_modules` is always skipped.
+
 `--tasks-dir` on the command line takes priority over both files; all three fall back to the built-in defaults shown above when unset. A project created before 0.4 that has only `doc/tasks/` (the old default) keeps resolving there until `.tasks/` exists or `tasks_dir` is configured.
 
 ### Orphan Branch Topology & Worktrees

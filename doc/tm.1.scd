@@ -463,7 +463,18 @@ each with its own task files. *overview* and *check-refs* find it from
 workspace: /path/to/workspace
 ```
 
-The key is ignored in _.taskmarkrc_, since a project should not name paths
+The *workspace-skip* key of the same file lists directory names separated by
+spaces:
+
+```
+workspace-skip: archive build
+```
+
+A directory below the workspace with one of these names, at any depth, is not
+searched. The names are matched literally, not as patterns. There is no default;
+_node\_modules_ is always skipped.
+
+Both keys are ignored in _.taskmarkrc_, since a project should not name paths
 outside itself. A repository goes by the name of its directory, and the
 workspace directory itself counts when it is a repository with task files.
 

@@ -44,11 +44,18 @@ end
 -- Every Git repository at or under `root` that holds its own task directory,
 -- in path order: { name, path (relative to root), cfg }. A linked worktree
 -- that borrows its main checkout's task directory, and a task directory
--- mounted as a worktree, are not repositories of their own here.
-function M.repos(root)
+-- mounted as a worktree, are not repositories of their own here. Directories
+-- below `root` named `node_modules` or in the list `skip` are not searched.
+function M.repos(root, skip)
+    local prune = "-name node_modules"
+    for _, name in ipairs(skip or {}) do
+        -- find reads -name as a pattern
+        prune = prune .. " -o -name " .. tmio.shell_quote((name:gsub("[*?%[%]\\]", "\\%0")))
+    end
     local dirs = {}
+    -- -mindepth: the workspace is searched whatever its own name
     local p = io.popen("find " .. tmio.shell_quote(root) ..
-        " -name node_modules -prune -o -name .git -prune -print 2>/dev/null")
+        " -mindepth 1 \\( " .. prune .. " \\) -prune -o -name .git -prune -print 2>/dev/null")
     for git in p:lines() do dirs[#dirs + 1] = git:match("^(.*)/%.git$") end
     p:close()
     table.sort(dirs)
@@ -253,7 +260,9 @@ function M.run(subcmd, args)
 
     local root, err = M.root(opts.workspace)
     if not root then tmio.die("tm " .. subcmd .. ": " .. err) end
-    local repos = M.repos(root)
+    local skip = {}
+    for name in (tmconfig.global_value("workspace-skip") or ""):gmatch("%S+") do skip[#skip + 1] = name end
+    local repos = M.repos(root, skip)
     if #repos == 0 then tmio.die("tm " .. subcmd .. ": no repository with task files under " .. root) end
     if overview then run_overview(opts, repos) else run_check_refs(opts, repos) end
 end
