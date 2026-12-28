@@ -151,6 +151,28 @@ the current working directory (the layout described by the spec).
 	is removed from the source, so an interrupted move leaves a duplicate,
 	never a loss. The destination must exist.
 
+*reorder* [--from _FILE_] [--to _FILE_] [--section _SECTION_ | --before _TASK_ | --after _TASK_] [--tasks-dir _DIR_] [--stdin | _<handle>_...]
+	Atomically reorder or batch-move multiple tasks in the exact order
+	given under `.tm.lock`. Both *--from* and *--to* default to the
+	configured active file. With *--stdin*, reads handles one per line
+	from standard input, ignoring blank lines. Placement follows *move*
+	(*--before*, *--after*, or *--section*), or places the tasks at the
+	top of the target file (directly beneath the first heading) when none
+	is given. Full payloads and formatting are preserved. Refuses without
+	modifying any file on an empty handle list, unknown, ambiguous, or
+	duplicate handle, or if any resulting file fails *validate*. For
+	cross-file moves the destination is written before the source.
+
+*check-order* [--tasks-dir _DIR_] [_file_...]
+	Check task file(s) (defaulting to the configured active file) for
+	file-order inversions among pending tasks: a *dependency inversion*
+	(a pending task appearing before a pending task in the same file that
+	it depends on) or a *priority inversion* (a pending task with a higher
+	priority flag appearing after a lower-priority or unprioritized
+	pending task that is not a transitive dependency of it). Completed
+	tasks are ignored. Prints one finding per inversion and a summary
+	line; exits 0 when clean and 1 when inversions are found.
+
 *tag* _<handle>_ [_+TAG_|_@TAG_]... [*--remove* _TAG_]... [--file _FILE_] [--tasks-dir _DIR_]
 	Add or remove `+project` or `@context` tags on the task's own line
 	under `.tm.lock`, refusing the write if the task would stop validating.

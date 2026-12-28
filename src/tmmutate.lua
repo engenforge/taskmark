@@ -1535,6 +1535,236 @@ function M.next(opts)
     end)
 end
 
+-- ── tm check-order ────────────────────────────────────────────────────────
+
+-- Check a task file (or array of lines) for file-order inversions among
+-- pending tasks:
+--   1. dependency inversion: a pending task appears before a pending task
+--      in the same file that it depends on.
+--   2. priority inversion: a pending task with a higher priority flag
+--      appears after a lower-priority (or unprioritized) pending task
+--      that is not a transitive dependency of it.
+-- Completed tasks are ignored. Returns findings array, or nil, err.
+function M.check_order(file_or_lines, opts)
+    opts = opts or {}
+    local lines = file_or_lines
+    if type(file_or_lines) == "string" then
+        lines = read_file(file_or_lines, opts.warned)
+        if not lines then return nil, "no such file: " .. file_or_lines end
+    end
+    local tasks = tmscan.tasks(lines)
+    local handles = M.handles(tasks)
+
+    local pending, pos, by_id = {}, {}, {}
+    for _, t in ipairs(tasks) do
+        if not t.done then
+            pending[#pending + 1] = t
+            pos[t] = #pending
+            local id = tmid.of(t.summary)
+            if id and not by_id[id] then by_id[id] = t end
+        end
+    end
+
+    local direct_deps = {}
+    for _, t in ipairs(pending) do
+        local list, seen = {}, {}
+        for _, dep in ipairs(tmid.depends(lines, t)) do
+            local target = by_id[dep]
+            if target and target ~= t and not seen[target] then
+                seen[target] = true
+                list[#list + 1] = target
+            end
+        end
+        direct_deps[t] = list
+    end
+
+    local trans_cache = {}
+    local function transitive_deps(t)
+        if trans_cache[t] then return trans_cache[t] end
+        local visited, queue, head = {}, {}, 1
+        for _, d in ipairs(direct_deps[t]) do
+            if not visited[d] then
+                visited[d] = true
+                queue[#queue + 1] = d
+            end
+        end
+        while head <= #queue do
+            local cur = queue[head]
+            head = head + 1
+            for _, d in ipairs(direct_deps[cur]) do
+                if d ~= t and not visited[d] then
+                    visited[d] = true
+                    queue[#queue + 1] = d
+                end
+            end
+        end
+        trans_cache[t] = visited
+        return visited
+    end
+
+    local findings = {}
+
+    -- Dependency inversions
+    for _, t in ipairs(pending) do
+        for _, d in ipairs(direct_deps[t]) do
+            if pos[t] < pos[d] then
+                findings[#findings + 1] = {
+                    kind = "dependency",
+                    handle = handles[t],
+                    line = t.line,
+                    other_handle = handles[d],
+                    other_line = d.line,
+                    message = string.format("[%s] (line %d) depends on [%s] (line %d), which appears below it",
+                        handles[t], t.line, handles[d], d.line),
+                }
+            end
+        end
+    end
+
+    -- Priority inversions
+    for j = 2, #pending do
+        local later = pending[j]
+        if later.priority then
+            local deps_set = transitive_deps(later)
+            for i = 1, j - 1 do
+                local earlier = pending[i]
+                local pe = earlier.priority or "~"
+                if later.priority < pe and not deps_set[earlier] then
+                    local pe_label = earlier.priority and ("(" .. earlier.priority .. ")") or "unprioritized"
+                    findings[#findings + 1] = {
+                        kind = "priority",
+                        handle = handles[later],
+                        line = later.line,
+                        other_handle = handles[earlier],
+                        other_line = earlier.line,
+                        message = string.format("[%s] ((%s), line %d) appears after lower-priority [%s] (%s, line %d)",
+                            handles[later], later.priority, later.line, handles[earlier], pe_label, earlier.line),
+                    }
+                end
+            end
+        end
+    end
+
+    return findings
+end
+
+-- ── tm reorder ────────────────────────────────────────────────────────────
+
+local function format_val_errors(file, errors)
+    local msgs = {}
+    for _, e in ipairs(errors) do
+        msgs[#msgs + 1] = string.format("  %s:%d: [%s] %s", file, e.line, e.rule, e.msg)
+    end
+    return table.concat(msgs, "\n")
+end
+
+-- Atomically reorder or batch-move multiple tasks under .tm.lock.
+-- opts: queries (ordered list), from, to (both default to active.tm.md),
+-- section | before | after, tasks_dir.
+-- Refuses empty list, unknown/ambiguous/duplicate handles, anchor self-move,
+-- or if the resulting file(s) fail validation.
+-- Returns true, count, { from=, to=, same= }; or false, reason, detail.
+function M.reorder(opts)
+    opts = opts or {}
+    local queries = opts.queries or {}
+    if #queries == 0 then
+        return false, "no task handles given"
+    end
+    if opts.before and opts.after then
+        return false, "give --before or --after, not both"
+    end
+    if (opts.before or opts.after) and opts.section then
+        return false, "--before/--after place the tasks exactly; drop --section"
+    end
+
+    local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
+    local from = opts.from or cfg.active_path
+    local to = opts.to or cfg.active_path
+    local anchor = opts.before or opts.after
+    local warned = {}
+
+    return with_locks({ dir_of(from), dir_of(to) }, function()
+        local src, src_nl = read_file(from, warned)
+        if not src then return false, "no such file: " .. from end
+        local dest, dest_nl = read_file(to, warned)
+        if not dest then return false, "no such file: " .. to end
+        local same = same_file(from, to)
+
+        local src_tasks = tmscan.tasks(src)
+        local src_handles = M.handles(src_tasks)
+        local selected, seen_tasks = {}, {}
+        for _, q in ipairs(queries) do
+            local task, err, candidates = M.find_task(src_tasks, q)
+            if not task then
+                return false, err, { candidates = candidates, handles = src_handles,
+                    query = q, searched = { from } }
+            end
+            if seen_tasks[task] then
+                return false, string.format("duplicate handle '%s' (task [%s] listed more than once)",
+                    q, src_handles[task] or task.hash:sub(1, M.MIN_HANDLE))
+            end
+            seen_tasks[task] = true
+            selected[#selected + 1] = task
+        end
+
+        if same and anchor then
+            local anchor_task = M.find_task(src_tasks, anchor)
+            if anchor_task and seen_tasks[anchor_task] then
+                return false, "cannot place tasks relative to a task being moved"
+            end
+        end
+
+        local combined_block = {}
+        local drop = {}
+        for idx, t in ipairs(selected) do
+            if idx > 1 then combined_block[#combined_block + 1] = "" end
+            local last = block_end(src, t)
+            for line_no = t.line, last do
+                combined_block[#combined_block + 1] = src[line_no]
+                drop[line_no] = true
+            end
+        end
+
+        local rest = {}
+        for line_no = 1, #src do
+            if not drop[line_no] then rest[#rest + 1] = src[line_no] end
+        end
+
+        local target = same and rest or dest
+        local at, aerr, adetail
+        if anchor or opts.section then
+            at, aerr, adetail = placement(target, opts)
+            if not at then return false, adetail and aerr or (aerr .. " in " .. to), adetail end
+        else
+            local hs = headings(target)
+            at = (#hs > 0) and (hs[1].line + 1) or 1
+        end
+
+        local new_to = tmsweep_core.normalize_blank_lines(splice(target, at, combined_block))
+        local to_errs = tmval.validate_lines(new_to)
+        if #to_errs > 0 then
+            return false, "resulting file would fail validation; nothing written:\n" .. format_val_errors(to, to_errs)
+        end
+
+        if not same then
+            local new_from = tmsweep_core.normalize_blank_lines(rest)
+            local from_errs = tmval.validate_lines(new_from)
+            if #from_errs > 0 then
+                return false, "resulting file would fail validation; nothing written:\n" .. format_val_errors(from, from_errs)
+            end
+            local ok, werr = write_lines(to, new_to, dest_nl)
+            if not ok then return false, werr end
+            ok, werr = write_lines(from, new_from, src_nl)
+            if not ok then return false, werr end
+        else
+            local ok, werr = write_lines(to, new_to, dest_nl)
+            if not ok then return false, werr end
+        end
+
+        return true, #selected, { from = from, to = to, same = same }
+    end)
+end
+
 -- ── CLI ───────────────────────────────────────────────────────────────────
 
 local USAGE = {
@@ -1548,6 +1778,10 @@ local USAGE = {
     claim = "Usage: tm claim [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
     release = "Usage: tm release [options] [--] <handle-or-pattern>   (options: --as NAME, --force, --file FILE, --tasks-dir DIR)",
     move = "Usage: tm move [options] [--] <handle-or-pattern>   (options: --from FILE, --to FILE, --section SECTION | --before TASK | --after TASK, --tasks-dir DIR)",
+    reorder = "Usage: tm reorder [--from FILE] [--to FILE] [--section SECTION | --before TASK | --after TASK] [--tasks-dir DIR] [--stdin | <handle>...]\n" ..
+           "  Atomically reorders or batch-moves multiple tasks in the given order under .tm.lock.",
+    ["check-order"] = "Usage: tm check-order [--tasks-dir DIR] [file...]\n" ..
+           "  Flags pending task file-order inversions against Depends: and priority flags.",
     payload = "Usage: tm payload [options] [--] <handle-or-pattern>   (options: --append | --replace, --file FILE, --tasks-dir DIR)\n" ..
            "  Prints the task's payload without its four-space indent. --append adds standard input beneath it,\n" ..
            "  --replace puts standard input in its place; the input is unindented payload content.",
@@ -1620,6 +1854,7 @@ function M.run(subcmd, args)
     local not_tags = {}
     local remove_tags = {}
     local git_flag, git_rev, git_at = false, nil, nil
+    local use_stdin = false
 
     local i = 1
     while i <= #args do
@@ -1671,6 +1906,9 @@ function M.run(subcmd, args)
         elseif a == "--claim" then
             if subcmd ~= "next" then tmio.die("--claim applies only to tm next\n" .. USAGE[subcmd]) end
             opts.claim = true
+        elseif a == "--stdin" then
+            if subcmd ~= "reorder" then tmio.die("--stdin applies only to tm reorder\n" .. USAGE[subcmd]) end
+            use_stdin = true
         elseif a == "--git" then
             git_flag, git_at = true, #positionals + 1
         elseif a:match("^%-%-git=") then
@@ -1783,6 +2021,71 @@ function M.run(subcmd, args)
         if #stamped == 0 then print("Nothing to stamp: every pending task has an identifier.") end
         for _, d in ipairs(duplicates) do
             io.stderr:write("tm: " .. tmid.describe_duplicate(d) .. "\n")
+        end
+        os.exit(0)
+    end
+
+    if subcmd == "check-order" then
+        local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
+        local files = #positionals > 0 and positionals or { cfg.active_path }
+        local warned = #files > 1 and {} or nil
+        local total, dep_count, pri_count = 0, 0, 0
+        for idx, f in ipairs(files) do
+            local findings, err = M.check_order(f, { warned = warned })
+            if not findings then tmio.die(err) end
+            if #files > 1 and #findings > 0 then
+                if total > 0 then print("") end
+                print("== " .. f)
+            end
+            for _, item in ipairs(findings) do
+                print(item.message)
+                total = total + 1
+                if item.kind == "dependency" then dep_count = dep_count + 1
+                else pri_count = pri_count + 1 end
+            end
+        end
+        if total == 0 then
+            if #files > 1 then
+                print(string.format("0 inversions found across %d files.", #files))
+            else
+                print("0 inversions found.")
+            end
+            os.exit(0)
+        end
+        print(string.format("%d %s found (%d dependency, %d priority).",
+            total, total == 1 and "inversion" or "inversions", dep_count, pri_count))
+        os.exit(1)
+    end
+
+    if subcmd == "reorder" then
+        if use_stdin and #positionals > 0 then
+            tmio.die("give handles via --stdin or as arguments, not both\n" .. USAGE.reorder)
+        end
+        local queries = positionals
+        if use_stdin then
+            queries = {}
+            local raw = io.stdin:read("*a") or ""
+            for _, line in ipairs(tmscan.lines_of(raw)) do
+                local trimmed = line:match("^%s*(.-)%s*$")
+                if trimmed ~= "" then queries[#queries + 1] = trimmed end
+            end
+        end
+        if #queries == 0 then
+            tmio.die("tm reorder requires at least one task handle.\n" .. USAGE.reorder)
+        end
+        local ok, res, detail = M.reorder({
+            queries = queries, from = opts.from or opts.file, to = opts.to,
+            section = opts.section, before = opts.before, after = opts.after,
+            tasks_dir = opts.tasks_dir,
+        })
+        if not ok then report_failure(nil, res, detail) end
+        local count = res
+        local label = count == 1 and "task" or "tasks"
+        if detail.same then
+            print(string.format("Reordered %d %s in %s.", count, label, detail.to:match("[^/]*$")))
+        else
+            print(string.format("Moved %d %s from %s to %s.", count, label,
+                detail.from:match("[^/]*$"), detail.to:match("[^/]*$")))
         end
         os.exit(0)
     end

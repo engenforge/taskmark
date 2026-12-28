@@ -2313,6 +2313,285 @@ do
     cleanup_dir(tmp)
 end
 
+-- ── tm check-order ────────────────────────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    local tasks_dir = tmp .. "/.tasks"
+    tmio.mkdir_p(tasks_dir)
+    local active = tasks_dir .. "/active.tm.md"
+    local other  = tasks_dir .. "/other.tm.md"
+
+    local function write(path, s)
+        local f = assert(io.open(path, "w")); f:write(s); f:close()
+    end
+    local function tm_in(dir, args)
+        local p = io.popen(string.format("cd %s && lua %s %s 2>&1",
+            tmio.shell_quote(dir), tmio.shell_quote(tm_abs), args))
+        local out = p:read("*a")
+        local ok, _, code = p:close()
+        return out, ok and 0 or (code or 1)
+    end
+
+    -- C1: dependency inversion (task above its pending Depends target)
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Dependent task id:dep01",
+        "    > **Depends:** id:blk01",
+        "",
+        "- [ ] Blocker task id:blk01",
+        "",
+    }, "\n"))
+    local out, code = tm_in(tmp, "check-order")
+    check("check-order", "C1: flags dependency inversion and exits non-zero",
+        code ~= 0 and out:find("dep01", 1, true) ~= nil and out:find("blk01", 1, true) ~= nil
+            and out:lower():find("depend", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C2: priority inversion ((A) below unprioritized and (B)), but NOT when lower-pri is transitive dep
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Unprioritized unrelated id:unp01",
+        "",
+        "- [ ] (B) Medium unrelated id:med01",
+        "",
+        "- [ ] (A) Urgent task id:urg01",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C2: flags (A) below unprioritized and (B)",
+        code ~= 0 and out:find("urg01", 1, true) ~= nil
+            and out:find("unp01", 1, true) ~= nil
+            and out:find("med01", 1, true) ~= nil
+            and out:lower():find("priorit", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- Lower-priority transitive blocker above higher-priority dependent is NOT flagged
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Root blocker id:root1",
+        "",
+        "- [ ] (B) Middle blocker id:mid01",
+        "    > **Depends:** id:root1",
+        "",
+        "- [ ] (A) Top dependent id:top01",
+        "    > **Depends:** id:mid01",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C2: lower-priority transitive dependency above (A) is not flagged",
+        code == 0, string.format("code=%s out=%s", tostring(code), out))
+
+    -- C3: properly ordered file with completed tasks exits 0
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [x] Done unprioritized id:don01",
+        "",
+        "- [ ] (A) First active id:act01",
+        "    > **Depends:** id:don01",
+        "",
+        "- [ ] (B) Second active id:act02",
+        "    > **Depends:** id:act01",
+        "",
+        "- [ ] Unprioritized third id:act03",
+        "    > **Depends:** id:act02",
+        "",
+        "- [x] (A) Done high priority at bottom id:don02",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C3: properly ordered file exits 0 and ignores completed tasks",
+        code == 0 and out:find("0 inversion", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- Cycle does not hang
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] (A) Cycle one id:cyc01",
+        "    > **Depends:** id:cyc02",
+        "",
+        "- [ ] Cycle two id:cyc02",
+        "    > **Depends:** id:cyc01",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "handles dependency cycle without hanging",
+        code ~= 0 and out:find("cyc01", 1, true) ~= nil and out:find("cyc02", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- Explicit multiple files
+    write(other, table.concat({
+        "# Other",
+        "",
+        "- [ ] First id:oth01",
+        "    > **Depends:** id:oth02",
+        "",
+        "- [ ] Second id:oth02",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order " .. tmio.shell_quote(active) .. " " .. tmio.shell_quote(other))
+    check("check-order", "accepts explicit file arguments",
+        code ~= 0 and out:find("oth01", 1, true) ~= nil and out:find("oth02", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    cleanup_dir(tmp)
+end
+
+-- ── tm reorder ────────────────────────────────────────────────────────────
+
+do
+    local tmp = make_temp_dir()
+    local tasks_dir = tmp .. "/.tasks"
+    tmio.mkdir_p(tasks_dir)
+    local active = tasks_dir .. "/active.tm.md"
+    local future = tasks_dir .. "/future.tm.md"
+
+    local function write(path, s)
+        local f = assert(io.open(path, "w")); f:write(s); f:close()
+    end
+    local function read(path)
+        local f = assert(io.open(path, "r")); local s = f:read("*a"); f:close(); return s
+    end
+    local function tm_in(dir, args)
+        local p = io.popen(string.format("cd %s && lua %s %s 2>&1",
+            tmio.shell_quote(dir), tmio.shell_quote(tm_abs), args))
+        local out = p:read("*a")
+        local ok, _, code = p:close()
+        return out, ok and 0 or (code or 1)
+    end
+    local function tm_stdin(dir, args, stdin_text)
+        local tmpin = tmp .. "/stdin.txt"
+        write(tmpin, stdin_text)
+        local p = io.popen(string.format("cd %s && lua %s %s < %s 2>&1",
+            tmio.shell_quote(dir), tmio.shell_quote(tm_abs), args, tmio.shell_quote(tmpin)))
+        local out = p:read("*a")
+        local ok, _, code = p:close()
+        return out, ok and 0 or (code or 1)
+    end
+
+    local block_a = "- [ ] Alpha task id:aaa01\n    > **Context:** line one of alpha\n\n    Nested detail:\n    - bullet a1\n    - bullet a2"
+    local block_b = "- [ ] Beta task id:bbb01\n    > **Context:** line one of beta\n\n    Second note for beta."
+    local block_c = "- [ ] Gamma task id:ccc01\n    > **Context:** gamma context"
+    local block_d = "- [ ] Delta anchor id:ddd01"
+
+    local initial_active = "# Sprint\n\n" .. block_a .. "\n\n" .. block_b .. "\n\n" .. block_c .. "\n\n" .. block_d .. "\n\n## Backlog\n\n- [ ] Later task id:eee01\n"
+    local initial_future = "# Future\n\n- [ ] Future task id:fff01\n"
+
+    -- C1: in-file reorder of 3 tasks with multi-line payloads preserves bytes and exact order
+    write(active, initial_active)
+    local out, code = tm_in(tmp, "reorder ccc01 aaa01 bbb01")
+    local after = read(active)
+    local pa = after:find(block_a, 1, true)
+    local pb = after:find(block_b, 1, true)
+    local pc = after:find(block_c, 1, true)
+    local pd = after:find(block_d, 1, true)
+    check("reorder", "C1: in-file reorder places 3 tasks in exact order and preserves payloads byte-for-byte",
+        code == 0 and pc and pa and pb and pd and pc < pa and pa < pb and pb < pd,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    -- C2: --before, --after, --section in-file and cross-file
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder --after ddd01 ccc01 aaa01")
+    after = read(active)
+    pd = after:find(block_d, 1, true)
+    pc = after:find(block_c, 1, true)
+    pa = after:find(block_a, 1, true)
+    pb = after:find(block_b, 1, true)
+    check("reorder", "C2: in-file --after placement",
+        code == 0 and pb and pd and pc and pa and pb < pd and pd < pc and pc < pa,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder --before bbb01 ddd01 ccc01")
+    after = read(active)
+    pa = after:find(block_a, 1, true)
+    pd = after:find(block_d, 1, true)
+    pc = after:find(block_c, 1, true)
+    pb = after:find(block_b, 1, true)
+    check("reorder", "C2: in-file --before placement",
+        code == 0 and pa and pd and pc and pb and pa < pd and pd < pc and pc < pb,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder --section Backlog ccc01 aaa01")
+    after = read(active)
+    local p_sec = after:find("## Backlog", 1, true)
+    pc = after:find(block_c, 1, true)
+    pa = after:find(block_a, 1, true)
+    check("reorder", "C2: in-file --section placement",
+        code == 0 and p_sec and pc and pa and p_sec < pc and pc < pa,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    -- Cross-file: --to future.tm.md
+    write(active, initial_active)
+    write(future, initial_future)
+    out, code = tm_in(tmp, "reorder --to " .. tmio.shell_quote(future) .. " ccc01 aaa01")
+    local act_after, fut_after = read(active), read(future)
+    pc = fut_after:find(block_c, 1, true)
+    pa = fut_after:find(block_a, 1, true)
+    local pf = fut_after:find("Future task id:fff01", 1, true)
+    check("reorder", "C2: cross-file move to future.tm.md preserves order and removes from active",
+        code == 0 and pc and pa and pf and pc < pa and pa < pf
+            and not act_after:find("aaa01", 1, true) and not act_after:find("ccc01", 1, true),
+        string.format("code=%s out=%s fut=\n%s", tostring(code), out, fut_after))
+
+    -- Cross-file: --from future.tm.md --after ddd01
+    write(active, initial_active)
+    write(future, "# Future\n\n- [ ] Fut A id:fa001\n\n- [ ] Fut B id:fb001\n")
+    out, code = tm_in(tmp, "reorder --from " .. tmio.shell_quote(future) .. " --to " .. tmio.shell_quote(active) .. " --after ddd01 fb001 fa001")
+    act_after, fut_after = read(active), read(future)
+    pd = act_after:find("ddd01", 1, true)
+    local pfb = act_after:find("fb001", 1, true)
+    local pfa = act_after:find("fa001", 1, true)
+    check("reorder", "C2: cross-file move from future.tm.md with --after",
+        code == 0 and pd and pfb and pfa and pd < pfb and pfb < pfa
+            and not fut_after:find("fa001", 1, true) and not fut_after:find("fb001", 1, true),
+        string.format("code=%s out=%s act=\n%s", tostring(code), out, act_after))
+
+    -- C3: --stdin reads handles one per line, ignoring blank lines
+    write(active, initial_active)
+    out, code = tm_stdin(tmp, "reorder --stdin", "\n  ccc01  \n\n  aaa01\n\n")
+    after = read(active)
+    pc = after:find(block_c, 1, true)
+    pa = after:find(block_a, 1, true)
+    pb = after:find(block_b, 1, true)
+    check("reorder", "C3: --stdin reads handles ignoring blank lines",
+        code == 0 and pc and pa and pb and pc < pa and pa < pb,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    -- C4: unknown handle, duplicate handle, empty handle list leave files unchanged
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder aaa01 nonexistent")
+    check("reorder", "C4: unknown handle exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == initial_active,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder aaa01 bbb01 aaa01")
+    check("reorder", "C4: duplicate handle exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == initial_active,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, initial_active)
+    out, code = tm_in(tmp, "reorder")
+    check("reorder", "C4: empty handle list exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == initial_active,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, initial_active)
+    out, code = tm_stdin(tmp, "reorder --stdin", "   \n\n")
+    check("reorder", "C4: empty --stdin exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == initial_active,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    cleanup_dir(tmp)
+end
+
 -- ── Summary ──────────────────────────────────────────────────────────────
 
 print(string.format("Results: %d passed, %d failed, %d total", passed, failed, passed + failed))

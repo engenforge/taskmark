@@ -182,6 +182,32 @@ is removed from the source, so an interrupted move leaves a duplicate,
 never a loss.\& The destination must exist.\&
 .PP
 .RE
+\fBreorder\fR [\-\-from \fIFILE\fR] [\-\-to \fIFILE\fR] [\-\-section \fISECTION\fR | \-\-before \fITASK\fR | \-\-after \fITASK\fR] [\-\-tasks\-dir \fIDIR\fR] [\-\-stdin | \fI<handle>\fR.\&.\&.\&]
+.RS 4
+Atomically reorder or batch\-move multiple tasks in the exact order
+given under `.\&tm.\&lock`.\& Both \fB\-\-from\fR and \fB\-\-to\fR default to the
+configured active file.\& With \fB\-\-stdin\fR, reads handles one per line
+from standard input, ignoring blank lines.\& Placement follows \fBmove\fR
+(\fB\-\-before\fR, \fB\-\-after\fR, or \fB\-\-section\fR), or places the tasks at the
+top of the target file (directly beneath the first heading) when none
+is given.\& Full payloads and formatting are preserved.\& Refuses without
+modifying any file on an empty handle list, unknown, ambiguous, or
+duplicate handle, or if any resulting file fails \fBvalidate\fR.\& For
+cross\-file moves the destination is written before the source.\&
+.PP
+.RE
+\fBcheck\-order\fR [\-\-tasks\-dir \fIDIR\fR] [\fIfile\fR.\&.\&.\&]
+.RS 4
+Check task file(s) (defaulting to the configured active file) for
+file\-order inversions among pending tasks: a \fBdependency inversion\fR
+(a pending task appearing before a pending task in the same file that
+it depends on) or a \fBpriority inversion\fR (a pending task with a higher
+priority flag appearing after a lower\-priority or unprioritized
+pending task that is not a transitive dependency of it).\& Completed
+tasks are ignored.\& Prints one finding per inversion and a summary
+line; exits 0 when clean and 1 when inversions are found.\&
+.PP
+.RE
 \fBtag\fR \fI<handle>\fR [\fI+TAG\fR|\fI@TAG\fR].\&.\&.\& [\fB\-\-remove\fR \fITAG\fR].\&.\&.\& [\-\-file \fIFILE\fR] [\-\-tasks\-dir \fIDIR\fR]
 .RS 4
 Add or remove `+project` or `@context` tags on the task'\&s own line
