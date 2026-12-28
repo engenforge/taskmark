@@ -1023,6 +1023,15 @@ do
     bad, why = tmmutate.move({ tasks_dir = tmp .. "/.tasks", query = "ccccc", from = active, to = active, after = "ccccc" })
     check("place", "a task cannot be placed relative to itself", bad == false and tostring(why):find("itself", 1, true) ~= nil, why)
 
+    local saved_active = read(active)
+    local ambig_active = "# Now\n\n- [ ] Fix alpha id:aaa01\n\n- [ ] Fix beta id:bbb01\n"
+    write(active, ambig_active)
+    local aok, aerr = tmmutate.move({ tasks_dir = tmp .. "/.tasks", query = "aaa01", from = active, to = active, after = "Fix" })
+    check("place", "move rejects ambiguous same-file anchor before removing task",
+        aok == false and aerr == "ambiguous_pattern" and read(active) == ambig_active,
+        tostring(aerr))
+    write(active, saved_active)
+
     local out, code = tm_in(tmp, "add 'CLI blocker id:nnnnn' --before bbbbb")
     check("place", "CLI add --before", code == 0 and order():find("CLI Second", 1, true) ~= nil, out)
     out, code = tm_in(tmp, "move ccccc --from .tasks/active.tm.md --to .tasks/active.tm.md --after bbbbb")

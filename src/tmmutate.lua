@@ -940,8 +940,15 @@ function M.move(opts)
         if same and not (opts.from or opts.to or anchor or opts.section) then
             return false, "task is already in " .. to .. "; give --to, --section, --before or --after"
         end
-        if same and anchor and M.find_task(tasks, anchor) == task then
-            return false, "cannot place a task relative to itself"
+        if same and anchor then
+            local anchor_task, aerr, acands = M.find_task(tasks, anchor)
+            if not anchor_task then
+                return false, aerr, { candidates = acands, handles = handles,
+                    query = anchor, searched = { to } }
+            end
+            if anchor_task == task then
+                return false, "cannot place a task relative to itself"
+            end
         end
 
         local last = block_end(src, task)
