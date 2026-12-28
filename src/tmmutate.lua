@@ -193,17 +193,21 @@ function M.handles(tasks)
     end
     for _, t in ipairs(tasks) do
         local id = tmid.of(t.summary)
-        local len = M.MIN_HANDLE
-        for _, o in ipairs(tasks) do
-            if o ~= t and o.hash ~= t.hash then
-                local common = 0
-                while common < #t.hash and t.hash:sub(common + 1, common + 1) == o.hash:sub(common + 1, common + 1) do
-                    common = common + 1
+        if id and id_count[id] == 1 then
+            out[t] = id
+        else
+            local len = M.MIN_HANDLE
+            for _, o in ipairs(tasks) do
+                if o ~= t and o.hash ~= t.hash then
+                    local common = 0
+                    while common < #t.hash and t.hash:sub(common + 1, common + 1) == o.hash:sub(common + 1, common + 1) do
+                        common = common + 1
+                    end
+                    if common + 1 > len then len = common + 1 end
                 end
-                if common + 1 > len then len = common + 1 end
             end
+            out[t] = t.hash:sub(1, len)
         end
-        out[t] = (id and id_count[id] == 1) and id or t.hash:sub(1, len)
     end
     return out
 end
