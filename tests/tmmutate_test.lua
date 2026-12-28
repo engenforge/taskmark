@@ -1030,6 +1030,24 @@ do
     check("place", "move rejects ambiguous same-file anchor before removing task",
         aok == false and aerr == "ambiguous_pattern" and read(active) == ambig_active,
         tostring(aerr))
+
+    local cok1, cerr1 = tmmutate.move({ tasks_dir = tmp .. "/.tasks", query = "aaa01", from = active, to = active, before = "nonexistent", after = "bbb01" })
+    check("place", "move rejects --before with --after before anchor lookup",
+        cok1 == false and tostring(cerr1):find("not both", 1, true) ~= nil and read(active) == ambig_active,
+        tostring(cerr1))
+    local cok2, cerr2 = tmmutate.move({ tasks_dir = tmp .. "/.tasks", query = "aaa01", from = active, to = active, before = "Fix", section = "Now" })
+    check("place", "move rejects --before with --section before anchor lookup",
+        cok2 == false and tostring(cerr2):find("--section", 1, true) ~= nil and read(active) == ambig_active,
+        tostring(cerr2))
+
+    local xok, xerr, xdetail = tmmutate.move({ tasks_dir = tmp .. "/.tasks", query = "aaa01", from = active, to = future, after = "nosuch" })
+    check("place", "cross-file move with missing --after returns detail.searched = { to }",
+        xok == false and xerr == "not_found" and type(xdetail) == "table" and type(xdetail.searched) == "table" and xdetail.searched[1] == future,
+        tostring(xerr))
+    local xout, xcode = tm_in(tmp, "move aaa01 --from .tasks/active.tm.md --to .tasks/future.tm.md --after nosuch")
+    check("place", "CLI cross-file move with missing --after names destination file",
+        xcode ~= 0 and xout:find("future.tm.md", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(xcode), xout))
     write(active, saved_active)
 
     local out, code = tm_in(tmp, "add 'CLI blocker id:nnnnn' --before bbbbb")
@@ -2792,6 +2810,39 @@ do
         code == 0 and p_pre and p_p2 and p_p1 and p_pre < p_p2 and p_p2 < p_p1,
         string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
 
+    local h1_with_tasks_then_h2 = "# Active Tasks\n\n- [ ] First id:h0001\n\n- [ ] Second id:h0002\n\n## Backlog\n\n- [ ] Later id:h0003\n"
+    write(active, h1_with_tasks_then_h2)
+    out, code = tm_in(tmp, "reorder h0002 h0001")
+    after = read(active)
+    local p_h2 = after:find("h0002", 1, true)
+    local p_h1 = after:find("h0001", 1, true)
+    local p_hb = after:find("## Backlog", 1, true)
+    check("reorder", "C1: reordering all tasks under # Active Tasks keeps them above ## Backlog",
+        code == 0 and p_h2 and p_h1 and p_hb and p_h2 < p_h1 and p_h1 < p_hb,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    local mid_prose = "# Sprint\n\n- [ ] First id:mp001\n\nMid-section note.\n\n- [ ] Second id:mp002\n"
+    write(active, mid_prose)
+    out, code = tm_in(tmp, "reorder mp001")
+    after = read(active)
+    local p_mp1 = after:find("mp001", 1, true)
+    local p_note = after:find("Mid-section note.", 1, true)
+    local p_mp2 = after:find("mp002", 1, true)
+    check("reorder", "C2: reordering first task above mid-section prose keeps it above prose",
+        code == 0 and p_mp1 and p_note and p_mp2 and p_mp1 < p_note and p_note < p_mp2,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    local hless_preamble = "Top preamble note.\n\n- [ ] First id:hp001\n\n- [ ] Second id:hp002\n"
+    write(active, hless_preamble)
+    out, code = tm_in(tmp, "reorder hp002 hp001")
+    after = read(active)
+    local p_hpre = after:find("Top preamble note.", 1, true)
+    local p_hp2 = after:find("hp002", 1, true)
+    local p_hp1 = after:find("hp001", 1, true)
+    check("reorder", "C2: headingless file with leading preamble prose keeps preamble on top",
+        code == 0 and p_hpre and p_hp2 and p_hp1 and p_hpre < p_hp2 and p_hp2 < p_hp1,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
     local no_head_src = "- [ ] Move me id:m0001\n\n- [ ] Stay here id:m0002\n"
     write(active, no_head_src)
     write(future, "# Future\n\n- [ ] Fut id:f0001\n")
@@ -2807,7 +2858,14 @@ do
         code ~= 0 and out:lower():find("ambiguous", 1, true) ~= nil and read(active) == ambig_doc,
         string.format("code=%s out=%s", tostring(code), out))
 
-    local invalid_v10 = "# Sprint\n\n- [ ] Bad task id:bad01\n    > **Context:** first\n    plain line\n\n- [ ] Other id:oth01\n"
+    local invalid_v11 = "# Sprint\n\n- [ ] Bad task id:bad01\n    > **Context:** first\n    plain line\n\n- [ ] Other id:oth01\n"
+    write(active, invalid_v11)
+    out, code = tm_in(tmp, "reorder oth01 bad01")
+    check("reorder", "C4: refuses invalid resulting file (V11) and leaves file unchanged",
+        code ~= 0 and out:lower():find("validation", 1, true) ~= nil and read(active) == invalid_v11,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    local invalid_v10 = "# Sprint\n\n- [ ] Bad task id:bad01\n    > plain\n\n- [ ] Other id:oth01\n"
     write(active, invalid_v10)
     out, code = tm_in(tmp, "reorder oth01 bad01")
     check("reorder", "C4: refuses invalid resulting file (V10) and leaves file unchanged",
@@ -2829,14 +2887,17 @@ do
     -- C4: concurrent .tm.lock runs (tm reorder alongside tm tag on distinct tasks)
     local conc_doc = "# Sprint\n\n- [ ] First id:cn001\n\n- [ ] Second id:cn002\n\n- [ ] Third id:cn003\n"
     write(active, conc_doc)
-    io.popen(string.format(
+    local fh = io.popen(string.format(
         "cd %s && ( (lua %s reorder cn003 cn001 >/dev/null 2>&1) & (lua %s tag cn002 +tagged >/dev/null 2>&1) & wait )",
-        tmio.shell_quote(tmp), tmio.shell_quote(tm_abs), tmio.shell_quote(tm_abs))):read("*a")
+        tmio.shell_quote(tmp), tmio.shell_quote(tm_abs), tmio.shell_quote(tm_abs)))
+    fh:read("*a")
+    fh:close()
     after = read(active)
+    local p_cn3 = after:find("cn003", 1, true)
+    local p_cn1 = after:find("cn001", 1, true)
     check("reorder", "C4: concurrent tm reorder and tm tag lose no updates",
-        after:find("cn001", 1, true) ~= nil
+        p_cn3 and p_cn1 and p_cn3 < p_cn1
             and after:find("cn002", 1, true) ~= nil
-            and after:find("cn003", 1, true) ~= nil
             and after:find("+tagged", 1, true) ~= nil,
         string.format("after=\n%s", after))
 

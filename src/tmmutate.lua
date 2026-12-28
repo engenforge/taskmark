@@ -187,12 +187,14 @@ end
 function M.handles(tasks)
     local out = {}
     local id_count = {}
-    for _, t in ipairs(tasks) do
+    local ids = {}
+    for i, t in ipairs(tasks) do
         local id = tmid.of(t.summary)
+        ids[i] = id
         if id then id_count[id] = (id_count[id] or 0) + 1 end
     end
-    for _, t in ipairs(tasks) do
-        local id = tmid.of(t.summary)
+    for i, t in ipairs(tasks) do
+        local id = ids[i]
         if id and id_count[id] == 1 then
             out[t] = id
         else
@@ -919,6 +921,13 @@ end
 -- without opts.to it goes to the document holding the anchor, else
 -- active.tm.md. Returns true, task, handles, {from=, to=, same=}.
 function M.move(opts)
+    if opts.before and opts.after then
+        return false, "give --before or --after, not both"
+    end
+    if (opts.before or opts.after) and opts.section then
+        return false, "--before/--after place the task exactly; drop --section"
+    end
+
     local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
     local anchor = opts.before or opts.after
     local warned = {}
@@ -929,9 +938,14 @@ function M.move(opts)
     return with_locks({ dir_of(from), dir_of(to) }, function()
         local src, src_nl = read_file(from, warned)
         if not src then return false, "no such file: " .. from end
-        local dest, dest_nl = read_file(to, warned)
-        if not dest then return false, "no such file: " .. to end
         local same = same_file(from, to)
+        local dest, dest_nl
+        if same then
+            dest, dest_nl = src, src_nl
+        else
+            dest, dest_nl = read_file(to, warned)
+            if not dest then return false, "no such file: " .. to end
+        end
 
         local tasks = tmscan.tasks(src)
         local handles = M.handles(tasks)
@@ -971,7 +985,10 @@ function M.move(opts)
         end
 
         local at, aerr, adetail = placement(dest, opts)
-        if not at then return false, adetail and aerr or (aerr .. " in " .. to), adetail end
+        if not at then
+            if adetail then adetail.searched = adetail.searched or { to } end
+            return false, adetail and aerr or (aerr .. " in " .. to), adetail
+        end
         local ok, werr = write_lines(to, splice(dest, at, block), dest_nl)
         if not ok then return false, werr end
         ok, werr = write_lines(from, rest, src_nl)
@@ -1644,21 +1661,24 @@ function M.check_order(file_or_lines, opts)
     for j = 2, #pending do
         local later = pending[j]
         if later.priority then
-            local deps_set = transitive_deps(later)
+            local deps_set
             for i = 1, j - 1 do
                 local earlier = pending[i]
                 local pe = earlier.priority or "~"
-                if later.priority < pe and not deps_set[earlier] then
-                    local pe_label = earlier.priority and ("(" .. earlier.priority .. ")") or "unprioritized"
-                    findings[#findings + 1] = {
-                        kind = "priority",
-                        handle = handles[later],
-                        line = later.line,
-                        other_handle = handles[earlier],
-                        other_line = earlier.line,
-                        message = string.format("[%s] ((%s), line %d) appears after lower-priority [%s] (%s, line %d)",
-                            handles[later], later.priority, later.line, handles[earlier], pe_label, earlier.line),
-                    }
+                if later.priority < pe then
+                    if not deps_set then deps_set = transitive_deps(later) end
+                    if not deps_set[earlier] then
+                        local pe_label = earlier.priority and ("(" .. earlier.priority .. ")") or "unprioritized"
+                        findings[#findings + 1] = {
+                            kind = "priority",
+                            handle = handles[later],
+                            line = later.line,
+                            other_handle = handles[earlier],
+                            other_line = earlier.line,
+                            message = string.format("[%s] ((%s), line %d) appears after lower-priority [%s] (%s, line %d)",
+                                handles[later], later.priority, later.line, handles[earlier], pe_label, earlier.line),
+                        }
+                    end
                 end
             end
         end
@@ -1713,28 +1733,37 @@ function M.reorder(opts)
         return out
     end
 
-    local function default_reorder_at(orig_lines, target_lines)
+    local function default_reorder_at(orig_lines)
         local first_nb
         for i = 1, #orig_lines do
             if not orig_lines[i]:match("^%s*$") then first_nb = i break end
         end
-        if not first_nb or tmscan.classify(orig_lines[first_nb]) ~= "heading" then
-            return 1
+        if not first_nb then return 1 end
+        local first_kind = tmscan.classify(orig_lines[first_nb])
+        if first_kind ~= "heading" then
+            if first_kind == "task" then return 1 end
+            local last_pre = first_nb
+            for i = first_nb + 1, #orig_lines do
+                local kind = tmscan.classify(orig_lines[i])
+                if kind == "task" or kind == "heading" then break end
+                if kind ~= "blank" then last_pre = i end
+            end
+            return last_pre + 1
         end
-        local hs = headings(target_lines)
+        local hs = headings(orig_lines)
         if #hs == 0 then return 1 end
         local h_idx = 1
         if hs[1].level == 1 and #hs >= 2 and hs[2].level > 1 then
             local only_blanks = true
             for i = hs[1].line + 1, hs[2].line - 1 do
-                if not target_lines[i]:match("^%s*$") then only_blanks = false break end
+                if not orig_lines[i]:match("^%s*$") then only_blanks = false break end
             end
             if only_blanks then h_idx = 2 end
         end
-        local stop = hs[h_idx + 1] and (hs[h_idx + 1].line - 1) or #target_lines
+        local stop = hs[h_idx + 1] and (hs[h_idx + 1].line - 1) or #orig_lines
         local last_pre = hs[h_idx].line
         for i = hs[h_idx].line + 1, stop do
-            local kind = tmscan.classify(target_lines[i])
+            local kind = tmscan.classify(orig_lines[i])
             if kind == "task" or kind == "heading" then break end
             if kind ~= "blank" then last_pre = i end
         end
@@ -1810,7 +1839,7 @@ function M.reorder(opts)
                 return false, adetail and aerr or (aerr .. " in " .. to), adetail
             end
         else
-            at = default_reorder_at(same and src or dest, target)
+            at = default_reorder_at(same and src or dest)
         end
 
         local new_to = tmsweep_core.normalize_blank_lines(splice(target, at, combined_block))
