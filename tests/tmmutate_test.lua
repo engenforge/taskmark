@@ -2439,6 +2439,129 @@ do
         code ~= 0 and out:find("oth01", 1, true) ~= nil and out:find("oth02", 1, true) ~= nil,
         string.format("code=%s out=%s", tostring(code), out))
 
+    -- C5: cross-section inversions
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "## First Section",
+        "",
+        "- [ ] Early dep id:xsec1",
+        "    > **Depends:** id:xsec2",
+        "",
+        "- [ ] Low pri in first id:xsec3",
+        "",
+        "## Second Section",
+        "",
+        "- [ ] Late blocker id:xsec2",
+        "",
+        "- [ ] (A) High pri in second id:xsec4",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C5: flags cross-section dependency and priority inversions",
+        code ~= 0
+            and out:find("xsec1", 1, true) ~= nil and out:find("xsec2", 1, true) ~= nil
+            and out:find("xsec4", 1, true) ~= nil and out:find("xsec3", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C5: multi-line Depends: continuations
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Dependent id:mdep1",
+        "    > **Depends:** id:mblk1",
+        "    > id:mblk2",
+        "",
+        "- [ ] Blocker one id:mblk1",
+        "",
+        "- [ ] Blocker two id:mblk2",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C5: flags inversion from multi-line Depends continuation",
+        code ~= 0
+            and out:find("mdep1", 1, true) ~= nil
+            and out:find("mblk1", 1, true) ~= nil
+            and out:find("mblk2", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C5: fenced Depends: ignored
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Doc task id:fdoc1",
+        "",
+        "    ```markdown",
+        "    > **Depends:** id:fblk1",
+        "    ```",
+        "",
+        "- [ ] Later task id:fblk1",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C5: ignores Depends inside fenced code block",
+        code == 0 and out:find("0 inversion", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C5: self-dependency ignored
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Self task id:self1",
+        "    > **Depends:** id:self1",
+        "",
+    }, "\n"))
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C5: ignores self-dependency",
+        code == 0 and out:find("0 inversion", 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C5: priority inversion with unidentified (hash-handle) tasks
+    write(active, table.concat({
+        "# Sprint",
+        "",
+        "- [ ] Low unidentified task",
+        "",
+        "- [ ] (A) Urgent unidentified task",
+        "",
+    }, "\n"))
+    local h_tasks = tmscan.tasks(tmscan.lines_of(
+        "# Sprint\n\n- [ ] Low unidentified task\n\n- [ ] (A) Urgent unidentified task\n"))
+    local h_map = tmmutate.handles(h_tasks)
+    out, code = tm_in(tmp, "check-order")
+    check("check-order", "C5: flags priority inversion for unidentified hash-handle tasks",
+        code ~= 0
+            and out:find(h_map[h_tasks[1]], 1, true) ~= nil
+            and out:find(h_map[h_tasks[2]], 1, true) ~= nil,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C1: check-order rejects inapplicable flags
+    write(other, "# Other\n\n- [ ] First id:oth01\n    > **Depends:** id:oth02\n\n- [ ] Second id:oth02\n")
+    write(active, "# Sprint\n\n- [ ] Clean id:cln01\n")
+    local act_snap, oth_snap = "", ""
+    do
+        local f = assert(io.open(active, "r")); act_snap = f:read("*a"); f:close()
+        local g = assert(io.open(other, "r")); oth_snap = g:read("*a"); g:close()
+    end
+    for _, bad_args in ipairs({
+        "check-order --file " .. tmio.shell_quote(other),
+        "check-order --all",
+        "check-order --pending",
+        "check-order --section Sprint",
+        "check-order --before cln01",
+        "check-order --after cln01",
+        "check-order --from " .. tmio.shell_quote(other),
+        "check-order --to " .. tmio.shell_quote(other),
+        "check-order -p A",
+    }) do
+        local b_out, b_code = tm_in(tmp, bad_args)
+        local fa = assert(io.open(active, "r")); local a_now = fa:read("*a"); fa:close()
+        local fo = assert(io.open(other, "r")); local o_now = fo:read("*a"); fo:close()
+        check("check-order", "C1: rejects " .. bad_args:gsub("%s+/.*", " <file>"),
+            b_code ~= 0 and a_now == act_snap and o_now == oth_snap,
+            string.format("code=%s out=%s", tostring(b_code), b_out))
+    end
+
     cleanup_dir(tmp)
 end
 
@@ -2588,6 +2711,125 @@ do
     check("reorder", "C4: empty --stdin exits non-zero and leaves file unchanged",
         code ~= 0 and read(active) == initial_active,
         string.format("code=%s out=%s", tostring(code), out))
+
+    -- C1: reorder rejects inapplicable flags (--file, --all, --pending, -p/--priority)
+    write(active, initial_active)
+    write(future, "# Future\n\n- [ ] Fut one id:fut01\n\n- [ ] Fut two id:fut02\n")
+    local fut_snap = read(future)
+    for _, bad_args in ipairs({
+        "reorder --file " .. tmio.shell_quote(future) .. " fut02 fut01",
+        "reorder --all aaa01",
+        "reorder --pending aaa01",
+        "reorder -p A aaa01",
+        "reorder --priority A aaa01",
+    }) do
+        local b_out, b_code = tm_in(tmp, bad_args)
+        check("reorder", "C1: rejects " .. bad_args:gsub("%s+/.*", " <file>"),
+            b_code ~= 0 and read(active) == initial_active and read(future) == fut_snap,
+            string.format("code=%s out=%s", tostring(b_code), b_out))
+    end
+
+    -- C2: ambiguous same-file anchor and anchor-is-moved-task
+    local ambig_doc = "# Sprint\n\n- [ ] Fix alpha id:aaa01\n\n- [ ] Fix beta id:bbb01\n"
+    write(active, ambig_doc)
+    out, code = tm_in(tmp, "reorder --after Fix aaa01")
+    check("reorder", "C2: ambiguous same-file anchor exits non-zero and leaves file unchanged",
+        code ~= 0 and out:lower():find("ambiguous", 1, true) ~= nil and read(active) == ambig_doc,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, ambig_doc)
+    out, code = tm_in(tmp, "reorder --after aaa01 aaa01")
+    check("reorder", "C2: --after moved task exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == ambig_doc,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, ambig_doc)
+    out, code = tm_in(tmp, "reorder --before Alpha aaa01")
+    check("reorder", "C2: --before pattern matching moved task exits non-zero and leaves file unchanged",
+        code ~= 0 and read(active) == ambig_doc,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    -- C3: default placement edge cases
+    local top_before_backlog = "- [ ] Top one id:t0001\n\n- [ ] Top two id:t0002\n\n## Backlog\n\n- [ ] Back one id:b0001\n"
+    write(active, top_before_backlog)
+    out, code = tm_in(tmp, "reorder t0002 t0001")
+    after = read(active)
+    local p_t2 = after:find("t0002", 1, true)
+    local p_t1 = after:find("t0001", 1, true)
+    local p_bl = after:find("## Backlog", 1, true)
+    check("reorder", "C3: headingless top tasks stay above later ## Backlog heading",
+        code == 0 and p_t2 and p_t1 and p_bl and p_t2 < p_t1 and p_t1 < p_bl and after:sub(1, 1) ~= "\n",
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    local title_then_sec = "# Active Tasks\n\n## Sprint 1\n\n- [ ] First id:s0001\n\n- [ ] Second id:s0002\n"
+    write(active, title_then_sec)
+    out, code = tm_in(tmp, "reorder s0002 s0001")
+    after = read(active)
+    local p_s1 = after:find("## Sprint 1", 1, true)
+    local p_t2s = after:find("s0002", 1, true)
+    local p_t1s = after:find("s0001", 1, true)
+    check("reorder", "C3: steps into ## Sprint 1 under # Active Tasks",
+        code == 0 and p_s1 and p_t2s and p_t1s and p_s1 < p_t2s and p_t2s < p_t1s,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    local with_preamble = "# Sprint\n\nPreamble note stays on top.\n\n- [ ] First id:p0001\n\n- [ ] Second id:p0002\n"
+    write(active, with_preamble)
+    out, code = tm_in(tmp, "reorder p0002 p0001")
+    after = read(active)
+    local p_pre = after:find("Preamble note stays on top.", 1, true)
+    local p_p2 = after:find("p0002", 1, true)
+    local p_p1 = after:find("p0001", 1, true)
+    check("reorder", "C3: preserves preamble prose under # Sprint",
+        code == 0 and p_pre and p_p2 and p_p1 and p_pre < p_p2 and p_p2 < p_p1,
+        string.format("code=%s out=%s after=\n%s", tostring(code), out, after))
+
+    local no_head_src = "- [ ] Move me id:m0001\n\n- [ ] Stay here id:m0002\n"
+    write(active, no_head_src)
+    write(future, "# Future\n\n- [ ] Fut id:f0001\n")
+    out, code = tm_in(tmp, "reorder --to " .. tmio.shell_quote(future) .. " m0001")
+    check("reorder", "C3: no leading blank line left in headingless from after moving top task",
+        code == 0 and read(active) == "- [ ] Stay here id:m0002\n",
+        string.format("code=%s out=%s active=%q", tostring(code), out, read(active)))
+
+    -- C4: ambiguous handle, invalid resulting file (V10), mutually exclusive options
+    write(active, ambig_doc)
+    out, code = tm_in(tmp, "reorder Fix")
+    check("reorder", "C4: ambiguous handle exits non-zero and leaves file unchanged",
+        code ~= 0 and out:lower():find("ambiguous", 1, true) ~= nil and read(active) == ambig_doc,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    local invalid_v10 = "# Sprint\n\n- [ ] Bad task id:bad01\n    > **Context:** first\n    plain line\n\n- [ ] Other id:oth01\n"
+    write(active, invalid_v10)
+    out, code = tm_in(tmp, "reorder oth01 bad01")
+    check("reorder", "C4: refuses invalid resulting file (V10) and leaves file unchanged",
+        code ~= 0 and out:lower():find("validation", 1, true) ~= nil and read(active) == invalid_v10,
+        string.format("code=%s out=%s", tostring(code), out))
+
+    write(active, initial_active)
+    for _, bad_opt in ipairs({
+        "reorder --before aaa01 --after bbb01 ccc01",
+        "reorder --before aaa01 --section Backlog ccc01",
+        "reorder --stdin aaa01",
+    }) do
+        local b_out, b_code = tm_in(tmp, bad_opt)
+        check("reorder", "C4: rejects " .. bad_opt,
+            b_code ~= 0 and read(active) == initial_active,
+            string.format("code=%s out=%s", tostring(b_code), b_out))
+    end
+
+    -- C4: concurrent .tm.lock runs (tm reorder alongside tm tag on distinct tasks)
+    local conc_doc = "# Sprint\n\n- [ ] First id:cn001\n\n- [ ] Second id:cn002\n\n- [ ] Third id:cn003\n"
+    write(active, conc_doc)
+    io.popen(string.format(
+        "cd %s && ( (lua %s reorder cn003 cn001 >/dev/null 2>&1) & (lua %s tag cn002 +tagged >/dev/null 2>&1) & wait )",
+        tmio.shell_quote(tmp), tmio.shell_quote(tm_abs), tmio.shell_quote(tm_abs))):read("*a")
+    after = read(active)
+    check("reorder", "C4: concurrent tm reorder and tm tag lose no updates",
+        after:find("cn001", 1, true) ~= nil
+            and after:find("cn002", 1, true) ~= nil
+            and after:find("cn003", 1, true) ~= nil
+            and after:find("+tagged", 1, true) ~= nil,
+        string.format("after=\n%s", after))
 
     cleanup_dir(tmp)
 end

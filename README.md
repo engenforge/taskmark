@@ -193,10 +193,10 @@ The `tm` CLI provides utilities to manage and validate Taskmark documents.
 - `--pending`: With `list`, stream only pending tasks (default).
 - `--all`: With `list`, stream both pending and completed tasks.
 - `-p, --priority <PRI>`: With `add`, assign priority `(A)`-`(Z)`.
-- `--section <SEC>`: With `add` or `move`, specify target heading.
+- `--section <SEC>`: With `add`, `move`, or `reorder`, specify target heading.
 - `--git [REV]`: With `done`, record git commit SHA (`git:<sha>`, defaulting to `HEAD`).
-- `--from <FILE>`: With `move`, source file (default: `future.tm.md`, else `active.tm.md` when the task is only there).
-- `--to <FILE>`: With `move`, destination file (default: the file holding the `--before`/`--after` anchor, else `active.tm.md`).
+- `--from <FILE>`: With `move`, source file (default: `future.tm.md`, else `active.tm.md` when the task is only there). With `reorder`, source file (default: `active.tm.md`).
+- `--to <FILE>`: With `move`, destination file (default: the file holding the `--before`/`--after` anchor, else `active.tm.md`). With `reorder`, destination file (default: `active.tm.md`).
 - `--max-bytes <N>`: With `archive`, keep `completed.tm.md` within `N` bytes (`0` disables; overrides `archive_max_bytes` in `.taskmarkrc`).
 - `--dry-run`: Preview changes without modifying any files. Applies to `sweep` and `archive`.
 - `--orphan [BRANCH]`: With `init`, initialize an isolated orphan Git branch (default: `tasks`), add the directory to `.gitignore` (and record a non-default directory in `.taskmarkrc`), and mount it as a worktree.

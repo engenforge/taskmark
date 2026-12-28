@@ -70,6 +70,7 @@ end
 -- Whether two existing paths name the same file. Either check suffices:
 -- a missed match would move a task out of a file and then overwrite it.
 local function same_file(a, b)
+    if a == b then return true end
     if canonical_file(a) == canonical_file(b) then return true end
     local r = os.execute("test " .. tmio.shell_quote(a) .. " -ef " .. tmio.shell_quote(b) .. " 2>/dev/null")
     return r == true or r == 0
@@ -1591,10 +1592,17 @@ function M.check_order(file_or_lines, opts)
         while head <= #queue do
             local cur = queue[head]
             head = head + 1
-            for _, d in ipairs(direct_deps[cur]) do
-                if d ~= t and not visited[d] then
-                    visited[d] = true
-                    queue[#queue + 1] = d
+            local cached = trans_cache[cur]
+            if cached then
+                for d in pairs(cached) do
+                    if d ~= t then visited[d] = true end
+                end
+            else
+                for _, d in ipairs(direct_deps[cur]) do
+                    if d ~= t and not visited[d] then
+                        visited[d] = true
+                        queue[#queue + 1] = d
+                    end
                 end
             end
         end
@@ -1683,12 +1691,56 @@ function M.reorder(opts)
     local anchor = opts.before or opts.after
     local warned = {}
 
+    local function trim_leading_blanks(lines)
+        local first = 1
+        while first <= #lines and lines[first]:match("^%s*$") do
+            first = first + 1
+        end
+        if first == 1 then return lines end
+        local out = {}
+        for i = first, #lines do out[#out + 1] = lines[i] end
+        return out
+    end
+
+    local function default_reorder_at(orig_lines, target_lines)
+        local first_nb
+        for i = 1, #orig_lines do
+            if not orig_lines[i]:match("^%s*$") then first_nb = i break end
+        end
+        if not first_nb or tmscan.classify(orig_lines[first_nb]) ~= "heading" then
+            return 1
+        end
+        local hs = headings(target_lines)
+        if #hs == 0 then return 1 end
+        local h_idx = 1
+        if hs[1].level == 1 and #hs >= 2 and hs[2].level > 1 then
+            local only_blanks = true
+            for i = hs[1].line + 1, hs[2].line - 1 do
+                if not target_lines[i]:match("^%s*$") then only_blanks = false break end
+            end
+            if only_blanks then h_idx = 2 end
+        end
+        local stop = hs[h_idx + 1] and (hs[h_idx + 1].line - 1) or #target_lines
+        local last_pre = hs[h_idx].line
+        for i = hs[h_idx].line + 1, stop do
+            local kind = tmscan.classify(target_lines[i])
+            if kind == "task" or kind == "heading" then break end
+            if kind ~= "blank" then last_pre = i end
+        end
+        return last_pre + 1
+    end
+
     return with_locks({ dir_of(from), dir_of(to) }, function()
         local src, src_nl = read_file(from, warned)
         if not src then return false, "no such file: " .. from end
-        local dest, dest_nl = read_file(to, warned)
-        if not dest then return false, "no such file: " .. to end
         local same = same_file(from, to)
+        local dest, dest_nl
+        if same then
+            dest, dest_nl = src, src_nl
+        else
+            dest, dest_nl = read_file(to, warned)
+            if not dest then return false, "no such file: " .. to end
+        end
 
         local src_tasks = tmscan.tasks(src)
         local src_handles = M.handles(src_tasks)
@@ -1708,8 +1760,12 @@ function M.reorder(opts)
         end
 
         if same and anchor then
-            local anchor_task = M.find_task(src_tasks, anchor)
-            if anchor_task and seen_tasks[anchor_task] then
+            local anchor_task, aerr, acands = M.find_task(src_tasks, anchor)
+            if not anchor_task then
+                return false, aerr, { candidates = acands, handles = src_handles,
+                    query = anchor, searched = { to } }
+            end
+            if seen_tasks[anchor_task] then
                 return false, "cannot place tasks relative to a task being moved"
             end
         end
@@ -1729,15 +1785,21 @@ function M.reorder(opts)
         for line_no = 1, #src do
             if not drop[line_no] then rest[#rest + 1] = src[line_no] end
         end
+        local src_started_blank = src[1] ~= nil and src[1]:match("^%s*$") ~= nil
+        if not src_started_blank then
+            rest = trim_leading_blanks(rest)
+        end
 
         local target = same and rest or dest
         local at, aerr, adetail
         if anchor or opts.section then
             at, aerr, adetail = placement(target, opts)
-            if not at then return false, adetail and aerr or (aerr .. " in " .. to), adetail end
+            if not at then
+                if adetail then adetail.searched = adetail.searched or { to } end
+                return false, adetail and aerr or (aerr .. " in " .. to), adetail
+            end
         else
-            local hs = headings(target)
-            at = (#hs > 0) and (hs[1].line + 1) or 1
+            at = default_reorder_at(same and src or dest, target)
         end
 
         local new_to = tmsweep_core.normalize_blank_lines(splice(target, at, combined_block))
@@ -1851,6 +1913,7 @@ function M.run(subcmd, args)
     args = args or {}
     local opts, positionals = {}, {}
     local filter = "pending"
+    local filter_opt = nil
     local not_tags = {}
     local remove_tags = {}
     local git_flag, git_rev, git_at = false, nil, nil
@@ -1879,8 +1942,10 @@ function M.run(subcmd, args)
             i = i + 1
         elseif a == "--pending" then
             filter = "pending"
+            filter_opt = a
         elseif a == "--all" then
             filter = "all"
+            filter_opt = a
         elseif a == "--claimed" or a == "--unclaimed" then
             if subcmd ~= "list" then tmio.die(a .. " applies only to tm list\n" .. USAGE[subcmd]) end
             if opts.claim_filter then tmio.die("give --claimed or --unclaimed, not both\n" .. USAGE.list) end
@@ -2026,6 +2091,14 @@ function M.run(subcmd, args)
     end
 
     if subcmd == "check-order" then
+        if opts.file then tmio.die("--file does not apply to tm check-order; pass file paths positionally\n" .. USAGE["check-order"]) end
+        if filter_opt then tmio.die(filter_opt .. " does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.section then tmio.die("--section does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.before then tmio.die("--before does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.after then tmio.die("--after does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.from then tmio.die("--from does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.to then tmio.die("--to does not apply to tm check-order\n" .. USAGE["check-order"]) end
+        if opts.priority then tmio.die("-p/--priority does not apply to tm check-order\n" .. USAGE["check-order"]) end
         local cfg = tmconfig.resolve({ tasks_dir = opts.tasks_dir })
         local files = #positionals > 0 and positionals or { cfg.active_path }
         local warned = #files > 1 and {} or nil
@@ -2058,6 +2131,9 @@ function M.run(subcmd, args)
     end
 
     if subcmd == "reorder" then
+        if opts.file then tmio.die("--file does not apply to tm reorder; use --from FILE --to FILE\n" .. USAGE.reorder) end
+        if filter_opt then tmio.die(filter_opt .. " does not apply to tm reorder\n" .. USAGE.reorder) end
+        if opts.priority then tmio.die("-p/--priority does not apply to tm reorder\n" .. USAGE.reorder) end
         if use_stdin and #positionals > 0 then
             tmio.die("give handles via --stdin or as arguments, not both\n" .. USAGE.reorder)
         end
@@ -2074,7 +2150,7 @@ function M.run(subcmd, args)
             tmio.die("tm reorder requires at least one task handle.\n" .. USAGE.reorder)
         end
         local ok, res, detail = M.reorder({
-            queries = queries, from = opts.from or opts.file, to = opts.to,
+            queries = queries, from = opts.from, to = opts.to,
             section = opts.section, before = opts.before, after = opts.after,
             tasks_dir = opts.tasks_dir,
         })

@@ -156,12 +156,14 @@ the current working directory (the layout described by the spec).
 	given under `.tm.lock`. Both *--from* and *--to* default to the
 	configured active file. With *--stdin*, reads handles one per line
 	from standard input, ignoring blank lines. Placement follows *move*
-	(*--before*, *--after*, or *--section*), or places the tasks at the
-	top of the target file (directly beneath the first heading) when none
-	is given. Full payloads and formatting are preserved. Refuses without
-	modifying any file on an empty handle list, unknown, ambiguous, or
-	duplicate handle, or if any resulting file fails *validate*. For
-	cross-file moves the destination is written before the source.
+	(*--before*, *--after*, or *--section*); when none is given, tasks are
+	placed at the top of the file (or beneath its leading heading, stepping
+	into the first subsection under a bare level-1 title and preserving any
+	leading preamble prose). Full payloads and formatting are preserved.
+	Refuses without modifying any file on an empty handle list, unknown,
+	ambiguous, or duplicate handle, or if any resulting file fails
+	*validate*. For cross-file moves the destination is written before the
+	source.
 
 *check-order* [--tasks-dir _DIR_] [_file_...]
 	Check task file(s) (defaulting to the configured active file) for
@@ -329,16 +331,17 @@ the current working directory (the layout described by the spec).
 	With *add*: assign a priority flag `(A)`-`(Z)` to the task.
 
 *--section* _SECTION_
-	With *add* and *move*: heading (matched case-insensitively) whose own
-	content the task is appended to. Must exist.
+	With *add*, *move*, and *reorder*: heading (matched case-insensitively)
+	whose own content the task is appended to. Must exist.
 
 *--file* _FILE_
 	Target file to operate on. Defaults to the configured active file.
 
 *--before* _TASK_, *--after* _TASK_
-	With *add* and *move*: place the task directly above _TASK_, or directly
-	below _TASK_'s payload. _TASK_ is a handle or pattern, resolved in the
-	destination file as for *done*. Not combined with *--section*.
+	With *add*, *move*, and *reorder*: place the task directly above _TASK_,
+	or directly below _TASK_'s payload. _TASK_ is a handle or pattern,
+	resolved in the destination file as for *done*. Not combined with
+	*--section*.
 
 *--branch* _REF_
 	With *check-shas*: also report citations of commits not reachable
@@ -351,11 +354,17 @@ the current working directory (the layout described by the spec).
 *--from* _FILE_
 	With *move*: source file to move the task from. Defaults to _future.tm.md_, or
 	_active.tm.md_ when the task is not in _future.tm.md_ but is there.
+	With *reorder*: source file (default: _active.tm.md_).
 
 *--to* _FILE_
 	With *move*: destination file to move the task to. Defaults to the file holding the
 	*--before* or *--after* task when exactly one of _active.tm.md_ and
 	_future.tm.md_ does, else _active.tm.md_.
+	With *reorder*: destination file (default: _active.tm.md_).
+
+*--stdin*
+	With *reorder*: read task handles one per line from standard input,
+	ignoring blank lines. Cannot be combined with positional handles.
 
 *--git* [_REV_]
 	With *done*: record the short SHA of _REV_ (default *HEAD*) in the
@@ -523,7 +532,7 @@ _.tasks/archive/<YYYY>/<YYYY-MM>.tm.md_
 	never hand-authored.
 
 _<tasks-dir>/.tm.lock_
-	Transient lock directory held by *add*, *id*, *tag*, *claim*, *release*, *next --claim*, *done*, *move*, *payload*, *remap*, *sweep*,
+	Transient lock directory held by *add*, *id*, *tag*, *claim*, *release*, *next --claim*, *done*, *move*, *reorder*, *payload*, *remap*, *sweep*,
 	*archive*, and *validate --fix* for the duration of their read-modify-write,
 	so concurrent *tm* runs wait for each other instead of losing updates.
 	A stale lock left by a killed process may be removed by hand.

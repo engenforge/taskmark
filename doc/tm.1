@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tm" "1" "2026\-12\-26"
+.TH "tm" "1" "2026\-12\-28"
 .PP
 .SH NAME
 tm \- universal taskmark utility
@@ -188,12 +188,14 @@ Atomically reorder or batch\-move multiple tasks in the exact order
 given under `.\&tm.\&lock`.\& Both \fB\-\-from\fR and \fB\-\-to\fR default to the
 configured active file.\& With \fB\-\-stdin\fR, reads handles one per line
 from standard input, ignoring blank lines.\& Placement follows \fBmove\fR
-(\fB\-\-before\fR, \fB\-\-after\fR, or \fB\-\-section\fR), or places the tasks at the
-top of the target file (directly beneath the first heading) when none
-is given.\& Full payloads and formatting are preserved.\& Refuses without
-modifying any file on an empty handle list, unknown, ambiguous, or
-duplicate handle, or if any resulting file fails \fBvalidate\fR.\& For
-cross\-file moves the destination is written before the source.\&
+(\fB\-\-before\fR, \fB\-\-after\fR, or \fB\-\-section\fR); when none is given, tasks are
+placed at the top of the file (or beneath its leading heading, stepping
+into the first subsection under a bare level\-1 title and preserving any
+leading preamble prose).\& Full payloads and formatting are preserved.\&
+Refuses without modifying any file on an empty handle list, unknown,
+ambiguous, or duplicate handle, or if any resulting file fails
+\fBvalidate\fR.\& For cross\-file moves the destination is written before the
+source.\&
 .PP
 .RE
 \fBcheck\-order\fR [\-\-tasks\-dir \fIDIR\fR] [\fIfile\fR.\&.\&.\&]
@@ -405,8 +407,8 @@ With \fBadd\fR: assign a priority flag `(A)`\-`(Z)` to the task.\&
 .RE
 \fB\-\-section\fR \fISECTION\fR
 .RS 4
-With \fBadd\fR and \fBmove\fR: heading (matched case\-insensitively) whose own
-content the task is appended to.\& Must exist.\&
+With \fBadd\fR, \fBmove\fR, and \fBreorder\fR: heading (matched case\-insensitively)
+whose own content the task is appended to.\& Must exist.\&
 .PP
 .RE
 \fB\-\-file\fR \fIFILE\fR
@@ -416,9 +418,10 @@ Target file to operate on.\& Defaults to the configured active file.\&
 .RE
 \fB\-\-before\fR \fITASK\fR, \fB\-\-after\fR \fITASK\fR
 .RS 4
-With \fBadd\fR and \fBmove\fR: place the task directly above \fITASK\fR, or directly
-below \fITASK\fR'\&s payload.\& \fITASK\fR is a handle or pattern, resolved in the
-destination file as for \fBdone\fR.\& Not combined with \fB\-\-section\fR.\&
+With \fBadd\fR, \fBmove\fR, and \fBreorder\fR: place the task directly above \fITASK\fR,
+or directly below \fITASK\fR'\&s payload.\& \fITASK\fR is a handle or pattern,
+resolved in the destination file as for \fBdone\fR.\& Not combined with
+\fB\-\-section\fR.\&
 .PP
 .RE
 \fB\-\-branch\fR \fIREF\fR
@@ -437,6 +440,7 @@ With \fBoverview\fR and \fBcheck\-refs\fR: the workspace directory, overriding
 .RS 4
 With \fBmove\fR: source file to move the task from.\& Defaults to \fIfuture.\&tm.\&md\fR, or
 \fIactive.\&tm.\&md\fR when the task is not in \fIfuture.\&tm.\&md\fR but is there.\&
+With \fBreorder\fR: source file (default: \fIactive.\&tm.\&md\fR).\&
 .PP
 .RE
 \fB\-\-to\fR \fIFILE\fR
@@ -444,6 +448,13 @@ With \fBmove\fR: source file to move the task from.\& Defaults to \fIfuture.\&tm
 With \fBmove\fR: destination file to move the task to.\& Defaults to the file holding the
 \fB\-\-before\fR or \fB\-\-after\fR task when exactly one of \fIactive.\&tm.\&md\fR and
 \fIfuture.\&tm.\&md\fR does, else \fIactive.\&tm.\&md\fR.\&
+With \fBreorder\fR: destination file (default: \fIactive.\&tm.\&md\fR).\&
+.PP
+.RE
+\fB\-\-stdin\fR
+.RS 4
+With \fBreorder\fR: read task handles one per line from standard input,
+ignoring blank lines.\& Cannot be combined with positional handles.\&
 .PP
 .RE
 \fB\-\-git\fR [\fIREV\fR]
@@ -656,7 +667,7 @@ never hand\-authored.\&
 .RE
 \fI<tasks\-dir>/.\&tm.\&lock\fR
 .RS 4
-Transient lock directory held by \fBadd\fR, \fBid\fR, \fBtag\fR, \fBclaim\fR, \fBrelease\fR, \fBnext \-\-claim\fR, \fBdone\fR, \fBmove\fR, \fBpayload\fR, \fBremap\fR, \fBsweep\fR,
+Transient lock directory held by \fBadd\fR, \fBid\fR, \fBtag\fR, \fBclaim\fR, \fBrelease\fR, \fBnext \-\-claim\fR, \fBdone\fR, \fBmove\fR, \fBreorder\fR, \fBpayload\fR, \fBremap\fR, \fBsweep\fR,
 \fBarchive\fR, and \fBvalidate \-\-fix\fR for the duration of their read\-modify\-write,
 so concurrent \fBtm\fR runs wait for each other instead of losing updates.\&
 A stale lock left by a killed process may be removed by hand.\&
